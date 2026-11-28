@@ -52,11 +52,15 @@ class _CriarContaViewState extends State<CriarContaView> {
     setState(() => _erro = erro);
     if (erro != null) return;
 
-    Navigator.pushNamed(context, '/info', arguments: {
-      'email': _emailController.text.trim(),
-      'senha': _senhaController.text,
-      'nome': _nomeController.text.trim(),
-    });
+    Navigator.pushNamed(
+      context,
+      '/info',
+      arguments: {
+        'email': _emailController.text.trim(),
+        'senha': _senhaController.text,
+        'nome': _nomeController.text.trim(),
+      },
+    );
   }
 
   @override
@@ -79,7 +83,10 @@ class _CriarContaViewState extends State<CriarContaView> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.azulEscuro,
                   borderRadius: BorderRadius.circular(12),
@@ -98,10 +105,7 @@ class _CriarContaViewState extends State<CriarContaView> {
           const SizedBox(height: 6),
           const Text(
             'Crie sua conta para salvar treinos e acompanhar sua evolução.',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.cinza,
-            ),
+            style: TextStyle(fontSize: 14, color: AppColors.cinza),
           ),
           const SizedBox(height: 20),
           const SizedBox(height: 24),
@@ -146,13 +150,9 @@ class _CriarContaViewState extends State<CriarContaView> {
           if (_erro != null) SambaErro(_erro!),
           const Spacer(),
           const SizedBox(height: 24),
-          SambaBotao(
-            rotulo: 'Continuar',
-            onPressed: _continuar,
-          ),
+          SambaBotao(rotulo: 'Continuar', onPressed: _continuar),
         ],
       ),
     );
   }
 }
-

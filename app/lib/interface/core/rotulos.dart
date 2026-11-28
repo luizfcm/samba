@@ -8,8 +8,18 @@ String rotuloExercicio(Exercicio exercicio) => switch (exercicio) {
 };
 
 const _meses = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
 ];
 
 String formatarDataHistorico(DateTime data) {

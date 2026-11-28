@@ -46,7 +46,9 @@ Widget app({
     },
     home: HistoricoView(
       carregar: carregar,
-      abrirSessao: abrirSessao ?? (id) async => SessaoMedicao(exercicio: Exercicio.salto),
+      abrirSessao:
+          abrirSessao ??
+          (id) async => SessaoMedicao(exercicio: Exercicio.salto),
     ),
   );
 }

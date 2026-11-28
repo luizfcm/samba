@@ -69,11 +69,11 @@ class _ResultadoViewState extends State<ResultadoView> {
   }
 
   String _nomeExercicio(Exercicio exercicio) => switch (exercicio) {
-        Exercicio.remada => 'Remada',
-        Exercicio.extensora => 'Extensora',
-        Exercicio.salto => 'Salto Vertical',
-        Exercicio.terra => 'Levantamento Terra',
-      };
+    Exercicio.remada => 'Remada',
+    Exercicio.extensora => 'Extensora',
+    Exercicio.salto => 'Salto Vertical',
+    Exercicio.terra => 'Levantamento Terra',
+  };
 
   Future<void> _exportarCsv() async {
     final sessao = _sessao;
@@ -97,7 +97,9 @@ class _ResultadoViewState extends State<ResultadoView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Arquivo CSV gerado (${sessao.quantidadeAmostras} amostras).'),
+          content: Text(
+            'Arquivo CSV gerado (${sessao.quantidadeAmostras} amostras).',
+          ),
         ),
       );
     } catch (_) {
@@ -133,9 +135,9 @@ class _ResultadoViewState extends State<ResultadoView> {
     }
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Treino salvo com sucesso!')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Treino salvo com sucesso!')));
     Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
   }
 

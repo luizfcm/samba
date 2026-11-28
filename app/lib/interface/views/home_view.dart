@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../funcionalidades/conexao/aplicacao/conexao_equipamento.dart';
+import '../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
 import '../core/app_colors.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_pagina.dart';
@@ -9,12 +9,12 @@ import '../core/widgets/status_conexao.dart';
 class HomeView extends StatelessWidget {
   const HomeView({super.key, this.conexao});
 
-  /// Nulo usa [ConexaoEquipamento.instancia]. Existe para testes.
-  final ConexaoEquipamento? conexao;
+  /// Nulo usa [ConexaoEquipamentoSimulada.instancia]. Existe para testes.
+  final ConexaoEquipamentoSimulada? conexao;
 
   @override
   Widget build(BuildContext context) {
-    final c = conexao ?? ConexaoEquipamento.instancia;
+    final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
 
     return SambaPagina(
       cabecalho: _CabecalhoHome(
@@ -46,7 +46,7 @@ class HomeView extends StatelessWidget {
 class _CabecalhoHome extends StatelessWidget {
   const _CabecalhoHome({required this.conexao, required this.onPerfil});
 
-  final ConexaoEquipamento conexao;
+  final ConexaoEquipamentoSimulada conexao;
   final VoidCallback onPerfil;
 
   @override
@@ -102,7 +102,7 @@ class _CabecalhoHome extends StatelessWidget {
 class _DicaConexao extends StatelessWidget {
   const _DicaConexao({required this.conexao});
 
-  final ConexaoEquipamento conexao;
+  final ConexaoEquipamentoSimulada conexao;
 
   @override
   Widget build(BuildContext context) {

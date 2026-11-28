@@ -58,7 +58,10 @@ class PerfilView extends StatelessWidget {
           const SizedBox(height: 12),
           _CampoPerfil(rotulo: 'Altura', valor: '${_numero(alturaCm)} cm'),
           const SizedBox(height: 12),
-          _CampoPerfil(rotulo: 'Massa Corporal', valor: '${_numero(pesoKg)} kg'),
+          _CampoPerfil(
+            rotulo: 'Massa Corporal',
+            valor: '${_numero(pesoKg)} kg',
+          ),
           const Spacer(),
           SizedBox(
             height: 52,

@@ -124,4 +124,3 @@ class _EsqueciSenhaViewState extends State<EsqueciSenhaView> {
     );
   }
 }
-

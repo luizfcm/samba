@@ -71,11 +71,7 @@ class SambaPagina extends StatelessWidget {
 
 /// Topo com botão de voltar (sem círculo) e título centralizado.
 class SambaTopo extends StatelessWidget {
-  const SambaTopo({
-    super.key,
-    required this.titulo,
-    this.mostrarVoltar = true,
-  });
+  const SambaTopo({super.key, required this.titulo, this.mostrarVoltar = true});
 
   final String titulo;
   final bool mostrarVoltar;

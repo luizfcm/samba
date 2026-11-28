@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../funcionalidades/conexao/aplicacao/conexao_equipamento.dart';
+import '../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
 import '../../funcionalidades/medicao/dominio/exercicio.dart';
 import '../core/app_colors.dart';
 import '../core/widgets/samba_botao.dart';
@@ -13,7 +13,7 @@ import '../core/widgets/barra_bateria.dart';
 class TesteView extends StatefulWidget {
   const TesteView({super.key, this.conexao});
 
-  final ConexaoEquipamento? conexao;
+  final ConexaoEquipamentoSimulada? conexao;
 
   @override
   State<TesteView> createState() => _TesteViewState();
@@ -21,9 +21,10 @@ class TesteView extends StatefulWidget {
 
 class _TesteViewState extends State<TesteView> {
   String tipoExercicio = 'Remada';
-  bool _tentouIniciar = false; 
-  
-  ConexaoEquipamento get _conexao => widget.conexao ?? ConexaoEquipamento.instancia;
+  bool _tentouIniciar = false;
+
+  ConexaoEquipamentoSimulada get _conexao =>
+      widget.conexao ?? ConexaoEquipamentoSimulada.instancia;
 
   Exercicio get _exercicio => switch (tipoExercicio) {
     'Salto Vertical' => Exercicio.salto,
@@ -54,7 +55,8 @@ class _TesteViewState extends State<TesteView> {
             onTap: () => mostrarPainelConexao(context, conexao: _conexao),
           ),
           const SizedBox(height: 28),
-          const Text( 'Selecione a Modalidade',
+          const Text(
+            'Selecione a Modalidade',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -87,9 +89,8 @@ class _TesteViewState extends State<TesteView> {
           ),
         ],
       ),
-    );    
+    );
   }
-
 
   Widget _opcaoModalidade(String valor) {
     final selecionado = tipoExercicio == valor;
@@ -128,7 +129,7 @@ class _TesteViewState extends State<TesteView> {
 class _CartaoConexao extends StatelessWidget {
   const _CartaoConexao({required this.conexao, required this.onTap});
 
-  final ConexaoEquipamento conexao;
+  final ConexaoEquipamentoSimulada conexao;
   final VoidCallback onTap;
 
   @override
@@ -137,7 +138,7 @@ class _CartaoConexao extends StatelessWidget {
       listenable: conexao,
       builder: (context, _) {
         final conectado = conexao.conectado;
-        final procurando = conexao.estado == EstadoConexao.procurando;
+        final procurando = conexao.estado == EstadoConexaoUI.procurando;
 
         final String subtitulo;
         if (conectado) {
@@ -154,8 +155,9 @@ class _CartaoConexao extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor:
-                    conectado ? AppColors.verdeLimao : AppColors.cinza,
+                backgroundColor: conectado
+                    ? AppColors.verdeLimao
+                    : AppColors.cinza,
                 child: procurando
                     ? const SizedBox(
                         width: 20,
@@ -169,8 +171,9 @@ class _CartaoConexao extends StatelessWidget {
                         conectado
                             ? Icons.bluetooth_connected
                             : Icons.bluetooth_disabled,
-                        color:
-                            conectado ? AppColors.azulEscuro : AppColors.branco,
+                        color: conectado
+                            ? AppColors.azulEscuro
+                            : AppColors.branco,
                       ),
               ),
               const SizedBox(width: 14),
@@ -181,8 +184,9 @@ class _CartaoConexao extends StatelessWidget {
                     Text(
                       'Status do Dispositivo',
                       style: TextStyle(
-                        color:
-                            conectado ? AppColors.cinzaClaro : AppColors.cinza,
+                        color: conectado
+                            ? AppColors.cinzaClaro
+                            : AppColors.cinza,
                         fontSize: 12,
                       ),
                     ),
@@ -190,8 +194,9 @@ class _CartaoConexao extends StatelessWidget {
                       subtitulo,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color:
-                            conectado ? AppColors.branco : AppColors.azulEscuro,
+                        color: conectado
+                            ? AppColors.branco
+                            : AppColors.azulEscuro,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),

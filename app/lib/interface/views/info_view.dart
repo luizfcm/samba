@@ -68,7 +68,9 @@ class _InfoViewState extends State<InfoView> {
 
     setState(() => _salvando = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Cadastro concluído! Entre com seu e-mail.')),
+      const SnackBar(
+        content: Text('Cadastro concluído! Entre com seu e-mail.'),
+      ),
     );
     Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
@@ -93,7 +95,10 @@ class _InfoViewState extends State<InfoView> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.azulEscuro,
                   borderRadius: BorderRadius.circular(12),
@@ -112,10 +117,7 @@ class _InfoViewState extends State<InfoView> {
           const SizedBox(height: 6),
           const Text(
             'Essas informações são essenciais para calcular a potência e os parâmetros dos seus saltos..',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.cinza,
-            ),
+            style: TextStyle(fontSize: 14, color: AppColors.cinza),
           ),
           const SizedBox(height: 20),
           const SizedBox(height: 24),

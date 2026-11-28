@@ -94,10 +94,7 @@ class _LoginViewState extends State<LoginView> {
             ),
           ),
           const SizedBox(height: 4),
-          SambaBotao(
-            rotulo: 'Entrar',
-            onPressed: _entrar,
-          ),
+          SambaBotao(rotulo: 'Entrar', onPressed: _entrar),
           const Spacer(),
           const SizedBox(height: 24),
           const Text(

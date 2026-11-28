@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 
-/// Gráfico de força ao vivo, com eixo x em segundos e eixo y em newtons. 
+/// Gráfico de força ao vivo, com eixo x em segundos e eixo y em newtons.
 class GraficoForcaAoVivo extends StatelessWidget {
   const GraficoForcaAoVivo({
     super.key,
@@ -98,7 +98,6 @@ class GraficoForcaAoVivo extends StatelessWidget {
     );
   }
 }
-
 
 class GraficoForcaResultado extends StatelessWidget {
   const GraficoForcaResultado({

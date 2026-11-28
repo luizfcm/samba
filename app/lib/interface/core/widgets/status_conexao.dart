@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../../../funcionalidades/conexao/aplicacao/conexao_equipamento.dart';
+import '../../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
 import '../app_colors.dart';
 import 'samba_botao.dart';
 import 'barra_bateria.dart';
 
 class PilulaConexao extends StatelessWidget {
   const PilulaConexao({super.key, this.conexao});
-  final ConexaoEquipamento? conexao;
+  final ConexaoEquipamentoSimulada? conexao;
 
   @override
   Widget build(BuildContext context) {
-    final c = conexao ?? ConexaoEquipamento.instancia;
+    final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
@@ -66,14 +66,14 @@ class PilulaConexao extends StatelessWidget {
     );
   }
 
-  static String _texto(ConexaoEquipamento c) {
-    if (c.estado == EstadoConexao.procurando) return 'Procurando...';
+  static String _texto(ConexaoEquipamentoSimulada c) {
+    if (c.estado == EstadoConexaoUI.procurando) return 'Procurando...';
     if (c.conectado) return c.nomeDispositivo ?? 'Conectado';
     return 'Equipamento desconectado';
   }
 
-  static Widget _icone(EstadoConexao estado) {
-    if (estado == EstadoConexao.procurando) {
+  static Widget _icone(EstadoConexaoUI estado) {
+    if (estado == EstadoConexaoUI.procurando) {
       return const SizedBox(
         width: 16,
         height: 16,
@@ -83,23 +83,27 @@ class PilulaConexao extends StatelessWidget {
         ),
       );
     }
-    if (estado == EstadoConexao.conectado) {
+    if (estado == EstadoConexaoUI.conectado) {
       return const Icon(
         Icons.bluetooth_connected,
         size: 18,
         color: AppColors.verdeLimao,
       );
     }
-    return const Icon(Icons.bluetooth_disabled, size: 18, color: Colors.white70);
+    return const Icon(
+      Icons.bluetooth_disabled,
+      size: 18,
+      color: Colors.white70,
+    );
   }
 }
 
 /// Abre o painel de conexão com o equipamento.
 Future<void> mostrarPainelConexao(
   BuildContext context, {
-  ConexaoEquipamento? conexao,
+  ConexaoEquipamentoSimulada? conexao,
 }) {
-  final c = conexao ?? ConexaoEquipamento.instancia;
+  final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.branco,
@@ -113,7 +117,7 @@ Future<void> mostrarPainelConexao(
 class _PainelConexao extends StatelessWidget {
   const _PainelConexao({required this.conexao});
 
-  final ConexaoEquipamento conexao;
+  final ConexaoEquipamentoSimulada conexao;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +157,7 @@ class _PainelConexao extends StatelessWidget {
   Widget _resumo() {
     final Widget conteudo;
     switch (conexao.estado) {
-      case EstadoConexao.procurando:
+      case EstadoConexaoUI.procurando:
         conteudo = const Row(
           children: [
             SizedBox(
@@ -165,20 +169,22 @@ class _PainelConexao extends StatelessWidget {
               ),
             ),
             SizedBox(width: 12),
-            Expanded(child: Text('Procurando equipamento SAMBA', style: _estilo)),
+            Expanded(
+              child: Text('Procurando equipamento SAMBA', style: _estilo),
+            ),
           ],
         );
-      case EstadoConexao.conectado:
+      case EstadoConexaoUI.conectado:
         final percentual = conexao.bateriaPercentual;
         conteudo = Row(
           children: [
-            const Icon(
-              Icons.bluetooth_connected,
-              color: AppColors.azulEscuro,
-            ),
+            const Icon(Icons.bluetooth_connected, color: AppColors.azulEscuro),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(conexao.nomeDispositivo ?? 'Conectado', style: _estilo),
+              child: Text(
+                conexao.nomeDispositivo ?? 'Conectado',
+                style: _estilo,
+              ),
             ),
             BarraBateria(
               nivel: conexao.bateriaNivel,
@@ -191,7 +197,7 @@ class _PainelConexao extends StatelessWidget {
             ],
           ],
         );
-      case EstadoConexao.desconectado:
+      case EstadoConexaoUI.desconectado:
         conteudo = const Row(
           children: [
             Icon(Icons.bluetooth_disabled, color: AppColors.cinza),
@@ -219,18 +225,21 @@ class _PainelConexao extends StatelessWidget {
 
   List<Widget> _botoes(BuildContext contexto) {
     switch (conexao.estado) {
-      case EstadoConexao.desconectado:
+      case EstadoConexaoUI.desconectado:
         return [
           SambaBotao(
             rotulo: 'Procurar equipamento',
             onPressed: conexao.conectar,
           ),
         ];
-      case EstadoConexao.procurando:
+      case EstadoConexaoUI.procurando:
         return [
-          SambaBotaoContorno(rotulo: 'Cancelar', onPressed: conexao.desconectar),
+          SambaBotaoContorno(
+            rotulo: 'Cancelar',
+            onPressed: conexao.desconectar,
+          ),
         ];
-      case EstadoConexao.conectado:
+      case EstadoConexaoUI.conectado:
         return [
           SambaBotao(
             rotulo: 'Concluir',

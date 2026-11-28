@@ -59,10 +59,7 @@ Future<SessaoMedicao> carregarSessao(String id) async {
   final item = ItemHistorico.deLinha(sessoes.first);
   final linhas = await BancoLocal.listarAmostrasDaSessao(id);
 
-  final sessao = SessaoMedicao(
-    exercicio: item.exercicio,
-    inicio: item.inicio,
-  );
+  final sessao = SessaoMedicao(exercicio: item.exercicio, inicio: item.inicio);
   for (final linha in linhas) {
     sessao.adicionarAmostra(
       AmostraForca(
