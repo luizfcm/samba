@@ -6,7 +6,7 @@ Firmware da placa de aquisição: ESP32-S3-DevKitC-1 (N16R8), ADS1220 e célula 
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `samba_firmware/` | Firmware principal: aquisição a 1200 SPS, tara, calibração e serviço BLE v2 |
+| `samba_firmware/` | Firmware principal: aquisição a 1200 SPS, tara, calibração, bateria (INA226) e serviço BLE v2 |
 | `testes/teste_01_devkit/` | Saúde da DevKit isolada: chip, RAM e PSRAM, clock, rádio Wi-Fi e BLE de teste |
 | `testes/teste_02_ads1220/` | ADS1220 na placa soldada: SPI, AVDD e referência, ruído, linearidade e captura |
 | `testes/teste_ina226/` | INA226: I²C, identificação, tensão do pack, corrente, potência e autonomia |
@@ -44,7 +44,7 @@ arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi -p COM6 samba_firmware
 **Arquitetura**
 - **ISR do DRDY:** carimba o tempo de cada conversão (`esp_timer`, µs).
 - **Tarefa de aquisição (núcleo 1):** é a única que acessa o SPI. Lê a amostra, detecta perdas, saturação e ADC travado, aplica tara e calibração e põe a amostra na fila.
-- **`loop()`:** monta pacotes de até 20 amostras (136 bytes), notifica a característica Medição, atualiza o Estado e grava a calibração na NVS.
+- **`loop()`:** monta pacotes de até 20 amostras (136 bytes), notifica a característica Medição, atualiza o Estado, lê o INA226 (único uso do I²C) e grava a calibração e a bateria na NVS, só com a aquisição parada.
 - **NimBLE (núcleo 0):** serviço GATT `1d770001-…`.
 
 **Fluxo de dados**
@@ -57,7 +57,7 @@ arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi -p COM6 samba_firmware
 - **Calibração:**
   - sem calibração gravada, a placa usa o fator nominal da etiqueta (`config.h`, 9,1331549 mN/contagem) e liga o bit 2;
   - `SET_CALIBRACAO` com fator 0 apaga a calibração; NaN e infinito são ignorados.
-- **Sinal:** a inversão é feita com fator negativo; não há comando separado.
+- **Sinal:** tração positiva, compressão negativa. `SINAL_TRACAO` (`config.h`) vale +1 quando tracionar a célula aumenta as contagens e −1 quando diminui; ele define o sinal do fator nominal. Numa calibração, o sinal vem do sentido informado (`calkg <kg> tracao|compressao` ou `calibracao.py`).
 - **Modo bruto:** envia as contagens do ADC sem subtrair o deslocamento.
 - **Desconexão:** gera um STOP automático. No START seguinte, a sequência volta a 0.
 - **Bit 3 (erro no ADC):** junta quatro causas:
@@ -69,8 +69,17 @@ arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi -p COM6 samba_firmware
 - **MTU:** precisa ser de pelo menos 25 para caber 1 amostra e 139 para o pacote cheio de 20 amostras (136 bytes de payload). No Android, chame `requestMtu(247)` antes do START.
 
 **Comandos do Monitor Serial**
-- `status`, `start`, `stop`, `tara`, `bruto 0|1`, `cal <fator> <deslocamento>`, `calkg <kg>`, `limpacal`, `log`;
+- `status`, `start`, `stop`, `tara`, `bruto 0|1`, `cal <fator> <deslocamento>`, `calkg <kg> tracao|compressao`, `limpacal`, `log`;
+- bateria: `bat` (tensão, corrente, carga, autonomia e flags), `batcal <mA>` (ajuste da CAL com o multímetro em série), `batcheia` (força 100 %) e `batcap <mAh>` (capacidade útil);
 - de bancada: `diag` (registradores, AVDD e referência medidos pelo ADS), `ruido` (desvio padrão de 2 s) e `grafico [n]` (saída para o Plotter Serial).
+
+## Bateria (INA226)
+
+- **Medição:** o INA226 fica depois da chave e mede a tensão do pack e a corrente de todo o sistema. Média de 512 conversões, uma leitura nova a cada ~1,1 s. A corrente do carregador não passa por ele.
+- **Carga (%):** contador de mAh consumidos. Ao ligar, a tensão de repouso decide o ponto de partida: 12,45 V ou mais é carga completa; abaixo disso, vale o contador salvo na NVS ou, se ele divergir mais de 15 %, a curva de tensão.
+- **Carregador:** a tensão subindo mais de 30 mV em 60 s indica carregador conectado. A carga passa a ser desconhecida (flag CARREGANDO, carga 255) e o contador fica parado. A carga completa é marcada depois de 10 min com a tensão estável acima de 12,55 V. Se o carregador sair antes, a carga é estimada de novo pela tensão.
+- **Limites:** bateria fraca abaixo de 10,2 V (sai em 10,4 V); crítica abaixo de 9,6 V por 10 s, com STOP automático da aquisição (o bit 5 do Estado desliga sem STOP do app). Abaixo de 6 V, a placa está só no USB: sem aviso nem STOP.
+- **Capacidade útil:** começa em 2205 mAh e é substituída pela capacidade medida numa descarga completa a partir de 100 %.
 
 ## Testes de bancada
 
@@ -92,7 +101,9 @@ Dependências: `pip install bleak numpy matplotlib pyserial`
 | `samba_celular.html` | Página Web Bluetooth (Chrome no Android, ou Chrome/Edge no PC): gráfico ao vivo, tara e teste de conexão de 10 ciclos |
 | `captura_hex.py` | Imprime o Estado e pacotes reais em hexadecimal, para os testes do aplicativo |
 | `plota_csv.py` | Gráfico de força × tempo a partir de um CSV (com filtro de fase zero opcional) |
-| `curva_calibracao.py` | Reta massa × contagens, R² e fator para o comando `cal` |
+| `calibracao.py` | Calibração com duas massas pelo BLE: `python calibracao.py tracao 12.35 8.40 --gravar` (ou `compressao`); `--compara a.json b.json` compara os dois sentidos |
+| `coleta_sessao.py` | Coleta uma sessão e grava o CSV no formato do aplicativo (`sequencia,timestamp_us,forca_n,status`), com as regras do `ControladorMedicao` e o sinal invertido no salto: `python coleta_sessao.py salto --tara` |
+| `curva_calibracao.py` | Reta massa × contagens a partir de pontos digitados, R² e fator para o comando `cal` |
 | `serial_cmd.py` | Envia comandos ao Monitor Serial sem reiniciar a ESP32 |
 
 **Sobre o `samba_celular.html`:** o Chrome só libera o Bluetooth em contexto seguro, ou seja, num arquivo local ou em https. Se o arquivo local for bloqueado, sirva a pasta com `python -m http.server 8000` e, no Chrome do celular, ative `chrome://flags` → "Insecure origins treated as secure" para o endereço do PC.
