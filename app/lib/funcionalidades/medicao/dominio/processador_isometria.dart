@@ -5,6 +5,19 @@ import 'detector_repeticoes.dart';
 import 'metricas_forca.dart';
 import 'processador_exercicio.dart';
 
+enum MetodoRfd { pontas, minimosQuadrados }
+
+/// Forma de cálculo de uma RFD: [MetodoRfd.pontas] usa a força interpolada nas
+/// pontas da janela, e [MetodoRfd.minimosQuadrados] a reta de todas as amostras
+/// dela. Com [mediaMovelUs] positiva, a força passa antes por uma média móvel
+/// centrada no tempo com essa largura.
+class CalculoRfd {
+  const CalculoRfd(this.metodo, {this.mediaMovelUs = 0});
+
+  final MetodoRfd metodo;
+  final int mediaMovelUs;
+}
+
 class RfdJanela {
   const RfdJanela({
     required this.janelaUs,
@@ -84,12 +97,19 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
     this.janelasRfdUs = const [50000, 100000, 200000],
     this.janelaRfdMaximaUs = 20000,
     this.janelaForcaSustentadaUs = 1000000,
+    this.calculoRfdMaxima = const CalculoRfd(
+      MetodoRfd.minimosQuadrados,
+      mediaMovelUs: 10000,
+    ),
   });
 
   final double limiarInicioN;
   final List<int> janelasRfdUs;
   final int janelaRfdMaximaUs;
   final int janelaForcaSustentadaUs;
+
+  /// Só a RFD máxima; as RFDs de [janelasRfdUs] usam sempre as pontas.
+  final CalculoRfd calculoRfdMaxima;
 
   /// Com menos de duas amostras devolve um resultado vazio. O mapa de
   /// parâmetros não é usado.
@@ -101,7 +121,8 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
     if (!(limiarInicioN >= 0) ||
         janelaRfdMaximaUs <= 0 ||
         janelaForcaSustentadaUs <= 0 ||
-        janelasRfdUs.any((janelaUs) => janelaUs <= 0)) {
+        janelasRfdUs.any((janelaUs) => janelaUs <= 0) ||
+        calculoRfdMaxima.mediaMovelUs < 0) {
       throw ArgumentError('Parâmetros da isometria inválidos.');
     }
     if (amostras.length < 2) {
@@ -164,6 +185,12 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
       repeticao.indiceInicio,
       repeticao.indiceFim,
     );
+    final serieJanelas = _SerieRfd(
+      amostras,
+      inicio,
+      repeticao.indiceFim,
+      const CalculoRfd(MetodoRfd.pontas),
+    );
 
     return ResultadoRepeticao(
       inicioS: (trecho.first.timestampUs - origemUs) / 1e6,
@@ -178,7 +205,7 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
             janelaUs,
             inicioUs + janelaUs > fimUs
                 ? null
-                : _inclinacao(amostras, inicio, janelaUs),
+                : serieJanelas.inclinacao(inicio, janelaUs),
           ),
       ],
       rfdMaxima: rfdJanela(
@@ -217,13 +244,14 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
 
   double? _rfdMaxima(List<AmostraForca> amostras, int inicio, int indicePico) {
     final picoUs = amostras[indicePico].timestampUs;
+    final serie = _SerieRfd(amostras, inicio, indicePico + 1, calculoRfdMaxima);
     double? maximaNPorS;
     for (
       var indice = inicio;
       amostras[indice].timestampUs + janelaRfdMaximaUs <= picoUs;
       indice++
     ) {
-      final inclinacao = _inclinacao(amostras, indice, janelaRfdMaximaUs);
+      final inclinacao = serie.inclinacao(indice, janelaRfdMaximaUs);
       if (maximaNPorS == null || inclinacao > maximaNPorS) {
         maximaNPorS = inclinacao;
       }
@@ -293,32 +321,112 @@ class ProcessadorIsometria implements ProcessadorExercicio<ResultadoIsometria> {
   }
 }
 
-/// Inclinação em N/s da amostra [indice] até [janelaUs] depois dela.
-double _inclinacao(List<AmostraForca> amostras, int indice, int janelaUs) {
-  final inicial = amostras[indice];
-  final finalN = _forcaEm(amostras, inicial.timestampUs + janelaUs);
-  return (finalN - inicial.forcaN) * 1e6 / janelaUs;
+/// Trecho [de, ate) da série com a força usada numa RFD; a média móvel usa
+/// também as amostras vizinhas fora do trecho.
+class _SerieRfd {
+  _SerieRfd(this._amostras, this._de, this._ate, CalculoRfd calculo)
+    : _metodo = calculo.metodo,
+      _suavizadasN = calculo.mediaMovelUs > 0
+          ? _mediaMovel(_amostras, _de, _ate, calculo.mediaMovelUs)
+          : null;
+
+  final List<AmostraForca> _amostras;
+  final int _de;
+  final int _ate;
+  final MetodoRfd _metodo;
+  final List<double>? _suavizadasN;
+
+  double _forcaN(int indice) =>
+      _suavizadasN?[indice - _de] ?? _amostras[indice].forcaN;
+
+  /// Inclinação em N/s da amostra [indice] até [janelaUs] depois dela; a janela
+  /// deve terminar dentro do trecho.
+  double inclinacao(int indice, int janelaUs) {
+    if (_metodo == MetodoRfd.minimosQuadrados) {
+      final inclinacao = _minimosQuadrados(indice, janelaUs);
+      if (inclinacao != null) return inclinacao;
+    }
+    final inicialUs = _amostras[indice].timestampUs;
+    return (_forcaEm(inicialUs + janelaUs) - _forcaN(indice)) * 1e6 / janelaUs;
+  }
+
+  /// Nula com menos de duas amostras na janela.
+  double? _minimosQuadrados(int indice, int janelaUs) {
+    final inicialUs = _amostras[indice].timestampUs;
+    var quantidade = 0;
+    var somaT = 0.0;
+    var somaF = 0.0;
+    var somaTT = 0.0;
+    var somaTF = 0.0;
+    for (
+      var atual = indice;
+      atual < _ate && _amostras[atual].timestampUs - inicialUs <= janelaUs;
+      atual++
+    ) {
+      final tempoS = (_amostras[atual].timestampUs - inicialUs) / 1e6;
+      final forcaN = _forcaN(atual);
+      quantidade++;
+      somaT += tempoS;
+      somaF += forcaN;
+      somaTT += tempoS * tempoS;
+      somaTF += tempoS * forcaN;
+    }
+    if (quantidade < 2) return null;
+    return (quantidade * somaTF - somaT * somaF) /
+        (quantidade * somaTT - somaT * somaT);
+  }
+
+  /// Interpola linearmente pelo tempo entre as amostras vizinhas; [tempoUs] deve
+  /// estar dentro do trecho.
+  double _forcaEm(int tempoUs) {
+    var baixo = _de;
+    var alto = _ate - 1;
+    while (alto - baixo > 1) {
+      final meio = (baixo + alto) ~/ 2;
+      if (_amostras[meio].timestampUs <= tempoUs) {
+        baixo = meio;
+      } else {
+        alto = meio;
+      }
+    }
+    final anteriorUs = _amostras[baixo].timestampUs;
+    final seguinteUs = _amostras[alto].timestampUs;
+    if (tempoUs <= anteriorUs) return _forcaN(baixo);
+    if (tempoUs >= seguinteUs) return _forcaN(alto);
+    final fracao = (tempoUs - anteriorUs) / (seguinteUs - anteriorUs);
+    return _forcaN(baixo) + (_forcaN(alto) - _forcaN(baixo)) * fracao;
+  }
 }
 
-/// Interpola linearmente pelo tempo entre as amostras vizinhas; [tempoUs] deve
-/// estar dentro da série.
-double _forcaEm(List<AmostraForca> amostras, int tempoUs) {
-  var baixo = 0;
-  var alto = amostras.length - 1;
-  while (alto - baixo > 1) {
-    final meio = (baixo + alto) ~/ 2;
-    if (amostras[meio].timestampUs <= tempoUs) {
-      baixo = meio;
-    } else {
-      alto = meio;
-    }
+/// Média das amostras a até metade de [larguraUs] de cada amostra de [de, ate).
+List<double> _mediaMovel(
+  List<AmostraForca> amostras,
+  int de,
+  int ate,
+  int larguraUs,
+) {
+  final metadeUs = larguraUs / 2;
+  var esquerda = de;
+  while (esquerda > 0 &&
+      amostras[de].timestampUs - amostras[esquerda - 1].timestampUs <=
+          metadeUs) {
+    esquerda--;
   }
-  final anterior = amostras[baixo];
-  final seguinte = amostras[alto];
-  if (tempoUs <= anterior.timestampUs) return anterior.forcaN;
-  if (tempoUs >= seguinte.timestampUs) return seguinte.forcaN;
-  final fracao =
-      (tempoUs - anterior.timestampUs) /
-      (seguinte.timestampUs - anterior.timestampUs);
-  return anterior.forcaN + (seguinte.forcaN - anterior.forcaN) * fracao;
+  var direita = esquerda;
+  var somaN = 0.0;
+  final medias = List<double>.filled(ate - de, 0);
+  for (var indice = de; indice < ate; indice++) {
+    final centroUs = amostras[indice].timestampUs;
+    while (direita < amostras.length &&
+        amostras[direita].timestampUs - centroUs <= metadeUs) {
+      somaN += amostras[direita].forcaN;
+      direita++;
+    }
+    while (centroUs - amostras[esquerda].timestampUs > metadeUs) {
+      somaN -= amostras[esquerda].forcaN;
+      esquerda++;
+    }
+    medias[indice - de] = somaN / (direita - esquerda);
+  }
+  return medias;
 }

@@ -193,6 +193,24 @@ void main() {
       expect(repeticao.rfdMaxima.janelaUs, 20000);
     });
 
+    test('reduz o efeito do ruído na rfd máxima', () {
+      final amostras = serieRampa(ruidoN: 2);
+      final suavizada = processar(amostras).repeticoes.single.rfdMaxima;
+      final pontas =
+          const ProcessadorIsometria(
+                calculoRfdMaxima: CalculoRfd(MetodoRfd.pontas),
+              )
+              .processar(amostras: amostras, parametros: {})
+              .repeticoes
+              .single
+              .rfdMaxima;
+
+      // A rampa real é de 800 N/s; o ruído só pode aumentar a maior inclinação.
+      expect(pontas.rfdNPorS, closeTo(996, 1));
+      expect(suavizada.rfdNPorS, greaterThan(800));
+      expect(suavizada.rfdNPorS, lessThan(880));
+    });
+
     test('calcula a força sustentada no platô', () {
       final repeticao = processar(serieRampa()).repeticoes.single;
 
@@ -238,6 +256,9 @@ void main() {
         const ProcessadorIsometria(janelasRfdUs: [50000, -1]),
         const ProcessadorIsometria(janelaRfdMaximaUs: 0),
         const ProcessadorIsometria(janelaForcaSustentadaUs: 0),
+        const ProcessadorIsometria(
+          calculoRfdMaxima: CalculoRfd(MetodoRfd.pontas, mediaMovelUs: -1),
+        ),
       ]) {
         expect(
           () => processador.processar(amostras: amostras, parametros: {}),

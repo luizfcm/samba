@@ -47,19 +47,19 @@ Todos os instantes são relativos à primeira amostra da série. Em empate no pi
 
 ### RFD e força sustentada
 
-`ProcessadorIsometria({limiarInicioN = 10, janelasRfdUs = [50000, 100000, 200000], janelaRfdMaximaUs = 20000, janelaForcaSustentadaUs = 1000000})` acrescenta a cada repetição, sempre pelos timestamps:
+`ProcessadorIsometria({limiarInicioN = 10, janelasRfdUs = [50000, 100000, 200000], janelaRfdMaximaUs = 20000, janelaForcaSustentadaUs = 1000000, calculoRfdMaxima = CalculoRfd(MetodoRfd.minimosQuadrados, mediaMovelUs: 10000)})` acrescenta a cada repetição, sempre pelos timestamps:
 
 | Campo | Métrica | Unidade | Cálculo |
 |---|---|---|---|
 | `inicioContracaoS` | Início da contração | s | Última amostra antes do início detectado com força ≤ linha de base + `limiarInicioN`; a linha de base é a mediana da força desde o fim da repetição anterior (ou o início da série) até o início detectado |
 | `rfdJanelas` | RFD média | N/s | `(F(início + janela) − F(início)) / janela` para cada janela de `janelasRfdUs`; nula se a repetição terminar antes do fim da janela |
-| `rfdMaxima` | RFD máxima | N/s | Maior `(F(t + janela) − F(t)) / janela`, com `janelaRfdMaximaUs`, para `t` de amostra em amostra do início da contração até o pico |
+| `rfdMaxima` | RFD máxima | N/s | Maior inclinação numa janela de `janelaRfdMaximaUs` que começa em `t`, para `t` de amostra em amostra do início da contração até o pico, com o cálculo de `calculoRfdMaxima` |
 | `rfdPercentualPorS` | RFD relativa | %Fmáx/s | Cada RFD dividida por `picoN`, vezes 100 |
 | `forcaSustentadaN` | Força sustentada | N | Maior média das amostras numa janela de `janelaForcaSustentadaUs` dentro da repetição |
 | `desvioForcaSustentadaN` | Variabilidade | N | Desvio padrão das amostras dessa janela |
 | `coeficienteVariacaoPercentual` | Coeficiente de variação | % | Desvio dessa janela dividido pela sua média, vezes 100 |
 
-`F(t)` entre amostras é interpolada linearmente pelo tempo. A força sustentada, o desvio e o coeficiente são nulos quando a repetição dura menos que a janela; a RFD máxima é nula quando a janela não cabe entre o início da contração e o pico.
+`F(t)` entre amostras é interpolada linearmente pelo tempo. `CalculoRfd(metodo, {mediaMovelUs = 0})` define a inclinação da RFD máxima: com `MetodoRfd.pontas`, `(F(t + janela) − F(t)) / janela`; com `MetodoRfd.minimosQuadrados`, a reta de mínimos quadrados das amostras com timestamp entre `t` e `t + janela`, ou as pontas se houver menos de duas. Com `mediaMovelUs` positiva, cada força é antes trocada pela média das amostras a até `mediaMovelUs / 2` dela no tempo. O padrão, mínimos quadrados depois de uma média de 10 ms, reduz o viés para cima que o ruído causa na maior inclinação; as RFDs de `janelasRfdUs` usam sempre as pontas, que são a definição da RFD média na janela. A força sustentada, o desvio e o coeficiente são nulos quando a repetição dura menos que a janela; a RFD máxima é nula quando a janela não cabe entre o início da contração e o pico.
 
 ## Detecção de repetições
 
