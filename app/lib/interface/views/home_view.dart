@@ -1,24 +1,21 @@
 import 'package:flutter/material.dart';
 
-import '../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
+import '../../funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import '../core/app_colors.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_pagina.dart';
 import '../core/widgets/status_conexao.dart';
 
 class HomeView extends StatelessWidget {
-  const HomeView({super.key, this.conexao});
+  const HomeView({super.key, required this.gerenciador});
 
-  /// Nulo usa [ConexaoEquipamentoSimulada.instancia]. Existe para testes.
-  final ConexaoEquipamentoSimulada? conexao;
+  final GerenciadorEquipamento gerenciador;
 
   @override
   Widget build(BuildContext context) {
-    final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
-
     return SambaPagina(
       cabecalho: _CabecalhoHome(
-        conexao: c,
+        gerenciador: gerenciador,
         onPerfil: () => Navigator.pushNamed(context, '/perfil'),
       ),
       child: Column(
@@ -30,7 +27,7 @@ class HomeView extends StatelessWidget {
             destaque: true,
             onPressed: () => Navigator.pushNamed(context, '/teste'),
           ),
-          _DicaConexao(conexao: c),
+          _DicaConexao(gerenciador: gerenciador),
           const SizedBox(height: 14),
           BotaoAcao(
             icone: Icons.folder_open,
@@ -44,9 +41,9 @@ class HomeView extends StatelessWidget {
 }
 
 class _CabecalhoHome extends StatelessWidget {
-  const _CabecalhoHome({required this.conexao, required this.onPerfil});
+  const _CabecalhoHome({required this.gerenciador, required this.onPerfil});
 
-  final ConexaoEquipamentoSimulada conexao;
+  final GerenciadorEquipamento gerenciador;
   final VoidCallback onPerfil;
 
   @override
@@ -92,7 +89,7 @@ class _CabecalhoHome extends StatelessWidget {
             style: TextStyle(fontSize: 14, color: AppColors.cinzaClaro),
           ),
           const SizedBox(height: 16),
-          PilulaConexao(conexao: conexao),
+          PilulaConexao(gerenciador: gerenciador),
         ],
       ),
     );
@@ -100,32 +97,36 @@ class _CabecalhoHome extends StatelessWidget {
 }
 
 class _DicaConexao extends StatelessWidget {
-  const _DicaConexao({required this.conexao});
+  const _DicaConexao({required this.gerenciador});
 
-  final ConexaoEquipamentoSimulada conexao;
+  final GerenciadorEquipamento gerenciador;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: conexao,
+      listenable: gerenciador,
       builder: (context, _) {
-        final conectado = conexao.conectado;
-        final cor = conectado ? AppColors.verdeAgua : AppColors.cinza;
+        final resumo = ResumoConexao.de(gerenciador);
+        final pronto = resumo.pronto;
+        final cor = pronto ? AppColors.verdeAgua : AppColors.cinza;
+        final texto = resumo.simulado
+            ? 'Dados simulados: nenhum equipamento será usado'
+            : resumo.conectado
+            ? 'Equipamento conectado'
+            : 'Conecte o equipamento antes de iniciar';
         return Padding(
           padding: const EdgeInsets.only(left: 16, top: 8),
           child: Row(
             children: [
               Icon(
-                conectado ? Icons.check_circle : Icons.info_outline,
+                pronto ? Icons.check_circle : Icons.info_outline,
                 size: 16,
                 color: cor,
               ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  conectado
-                      ? 'Equipamento conectado'
-                      : 'Conecte o equipamento antes de iniciar',
+                  texto,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

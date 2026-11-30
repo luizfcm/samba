@@ -86,7 +86,28 @@ void main() {
       );
 
       // h = 9,81 × 0,4² / 8 = 0,1962 m.
-      expect(find.text('19,6 cm'), findsOneWidget);
+      // Com saltos iguais a média também vale 19,6 cm, então cada valor é
+      // procurado dentro do próprio cartão.
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Altura do salto'),
+            matching: find.byType(SambaMetrica),
+          ),
+          matching: find.text('19,6 cm'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Altura média'),
+            matching: find.byType(SambaMetrica),
+          ),
+          matching: find.textContaining(' cm'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Índice de fadiga'), findsOneWidget);
       expect(find.byType(SambaMetrica), findsAtLeastNWidgets(4));
     });

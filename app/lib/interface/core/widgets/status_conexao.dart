@@ -1,39 +1,97 @@
 import 'package:flutter/material.dart';
 
-import '../../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
+import '../../../funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
+import '../../../nucleo/ble/conexao_equipamento.dart';
 import '../app_colors.dart';
-import 'samba_botao.dart';
+import '../mensagens_erro.dart';
+import 'avisos_equipamento.dart';
 import 'barra_bateria.dart';
+import 'samba_botao.dart';
+import 'samba_campo.dart';
+
+int? percentualBateria(GerenciadorEquipamento gerenciador) => null;
+
+class ResumoConexao {
+  const ResumoConexao._({
+    required this.texto,
+    required this.simulado,
+    required this.conectado,
+    required this.ocupado,
+    required this.bateriaPercentual,
+  });
+
+  factory ResumoConexao.de(GerenciadorEquipamento gerenciador) {
+    final simulado = gerenciador.modo == ModoAquisicao.simulado;
+    final estado = gerenciador.estado;
+    final nome = gerenciador.equipamento?.nome ?? '';
+    final String texto;
+    if (simulado) {
+      texto = 'Dados simulados';
+    } else {
+      texto = switch (estado) {
+        EstadoConexao.procurando => 'Procurando...',
+        EstadoConexao.conectando => 'Conectando...',
+        EstadoConexao.conectado => nome.isEmpty ? 'SAMBA' : nome,
+        EstadoConexao.desconectado => 'Equipamento desconectado',
+      };
+    }
+    return ResumoConexao._(
+      texto: texto,
+      simulado: simulado,
+      conectado: !simulado && estado == EstadoConexao.conectado,
+      ocupado:
+          !simulado &&
+          (estado == EstadoConexao.procurando ||
+              estado == EstadoConexao.conectando),
+      bateriaPercentual: percentualBateria(gerenciador),
+    );
+  }
+
+  final String texto;
+  final bool simulado;
+  final bool conectado;
+  final bool ocupado;
+  final int? bateriaPercentual;
+
+  bool get pronto => simulado || conectado;
+
+  int? get bateriaNivel {
+    final percentual = bateriaPercentual;
+    return percentual == null ? null : nivelBateria(percentual);
+  }
+}
 
 class PilulaConexao extends StatelessWidget {
-  const PilulaConexao({super.key, this.conexao});
-  final ConexaoEquipamentoSimulada? conexao;
+  const PilulaConexao({super.key, required this.gerenciador});
+
+  final GerenciadorEquipamento gerenciador;
 
   @override
   Widget build(BuildContext context) {
-    final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
     return ListenableBuilder(
-      listenable: c,
+      listenable: gerenciador,
       builder: (context, _) {
-        final nivel = c.bateriaNivel;
-        final bateriaBaixa = c.conectado && nivel != null && nivel <= 1;
+        final resumo = ResumoConexao.de(gerenciador);
+        final nivel = resumo.bateriaNivel;
+        final bateriaBaixa = resumo.conectado && nivel != null && nivel <= 1;
 
         return Material(
           color: Colors.white12,
           shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
           child: InkWell(
             customBorder: const StadiumBorder(),
-            onTap: () => mostrarPainelConexao(context, conexao: c),
+            onTap: () =>
+                mostrarPainelConexao(context, gerenciador: gerenciador),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _icone(c.estado),
+                  _icone(resumo),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      _texto(c),
+                      resumo.texto,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.branco,
@@ -42,7 +100,7 @@ class PilulaConexao extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (c.conectado) ...[
+                  if (resumo.conectado) ...[
                     const SizedBox(width: 10),
                     BarraBateria(nivel: nivel),
                   ],
@@ -66,14 +124,8 @@ class PilulaConexao extends StatelessWidget {
     );
   }
 
-  static String _texto(ConexaoEquipamentoSimulada c) {
-    if (c.estado == EstadoConexaoUI.procurando) return 'Procurando...';
-    if (c.conectado) return c.nomeDispositivo ?? 'Conectado';
-    return 'Equipamento desconectado';
-  }
-
-  static Widget _icone(EstadoConexaoUI estado) {
-    if (estado == EstadoConexaoUI.procurando) {
+  static Widget _icone(ResumoConexao resumo) {
+    if (resumo.ocupado) {
       return const SizedBox(
         width: 16,
         height: 16,
@@ -83,7 +135,14 @@ class PilulaConexao extends StatelessWidget {
         ),
       );
     }
-    if (estado == EstadoConexaoUI.conectado) {
+    if (resumo.simulado) {
+      return const Icon(
+        Icons.science_outlined,
+        size: 18,
+        color: Colors.white70,
+      );
+    }
+    if (resumo.conectado) {
       return const Icon(
         Icons.bluetooth_connected,
         size: 18,
@@ -98,33 +157,99 @@ class PilulaConexao extends StatelessWidget {
   }
 }
 
-/// Abre o painel de conexão com o equipamento.
 Future<void> mostrarPainelConexao(
   BuildContext context, {
-  ConexaoEquipamentoSimulada? conexao,
+  required GerenciadorEquipamento gerenciador,
 }) {
-  final c = conexao ?? ConexaoEquipamentoSimulada.instancia;
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: AppColors.branco,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
     ),
-    builder: (contexto) => _PainelConexao(conexao: c),
+    builder: (contexto) => _PainelConexao(gerenciador: gerenciador),
   );
 }
 
-class _PainelConexao extends StatelessWidget {
-  const _PainelConexao({required this.conexao});
+class _PainelConexao extends StatefulWidget {
+  const _PainelConexao({required this.gerenciador});
 
-  final ConexaoEquipamentoSimulada conexao;
+  final GerenciadorEquipamento gerenciador;
+
+  @override
+  State<_PainelConexao> createState() => _PainelConexaoState();
+}
+
+class _PainelConexaoState extends State<_PainelConexao> {
+  String? _erro;
+
+  bool _buscou = false;
+  bool _tarando = false;
+
+  GerenciadorEquipamento get _gerenciador => widget.gerenciador;
+
+  Future<void> _procurar() async {
+    setState(() => _erro = null);
+    try {
+      await _gerenciador.procurar();
+      if (mounted) setState(() => _buscou = true);
+    } catch (erro) {
+      if (mounted) {
+        setState(() {
+          _buscou = false;
+          _erro = descreverErro(erro);
+        });
+      }
+    }
+  }
+
+  Future<void> _conectar(EquipamentoEncontrado equipamento) async {
+    setState(() => _erro = null);
+    try {
+      await _gerenciador.conectar(equipamento);
+    } catch (erro) {
+      if (mounted) setState(() => _erro = descreverErro(erro));
+    }
+  }
+
+  Future<void> _tarar() async {
+    setState(() {
+      _erro = null;
+      _tarando = true;
+    });
+    try {
+      await _gerenciador.tarar();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = descreverErro(erro));
+    } finally {
+      if (mounted) setState(() => _tarando = false);
+    }
+  }
+
+  Future<void> _desconectar() async {
+    setState(() => _erro = null);
+    try {
+      await _gerenciador.desconectar();
+    } catch (erro) {
+      if (mounted) setState(() => _erro = descreverErro(erro));
+    }
+  }
+
+  void _alternarSimulado(bool simulado) {
+    setState(() => _erro = null);
+    _gerenciador.modo = simulado
+        ? ModoAquisicao.simulado
+        : ModoAquisicao.bluetooth;
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: conexao,
+      listenable: _gerenciador,
       builder: (contexto, _) {
-        return Padding(
+        final resumo = ResumoConexao.de(_gerenciador);
+        return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             24,
             24,
@@ -144,9 +269,15 @@ class _PainelConexao extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              _resumo(),
+              _SeletorSimulado(
+                simulado: resumo.simulado,
+                onChanged: _alternarSimulado,
+              ),
+              const SizedBox(height: 12),
+              ..._conteudo(contexto, resumo),
+              if (_erro != null) SambaErro(_erro!),
               const SizedBox(height: 24),
-              ..._botoes(contexto),
+              ..._botoes(contexto, resumo),
             ],
           ),
         );
@@ -154,40 +285,96 @@ class _PainelConexao extends StatelessWidget {
     );
   }
 
-  Widget _resumo() {
-    final Widget conteudo;
-    switch (conexao.estado) {
-      case EstadoConexaoUI.procurando:
-        conteudo = const Row(
-          children: [
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: AppColors.azulEscuro,
+  List<Widget> _conteudo(BuildContext contexto, ResumoConexao resumo) {
+    if (resumo.simulado) {
+      return const [
+        _Caixa(
+          child: Row(
+            children: [
+              Icon(Icons.science_outlined, color: AppColors.azulEscuro),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'As medições usam dados gerados, sem o equipamento. '
+                  'Serve para demonstrações e testes.',
+                  style: _estiloSecundario,
+                ),
               ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    switch (_gerenciador.estado) {
+      case EstadoConexao.procurando:
+        return const [
+          _Caixa(
+            child: _LinhaCarregando(
+              texto: 'Procurando equipamento SAMBA (até 5 s)',
             ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text('Procurando equipamento SAMBA', style: _estilo),
-            ),
-          ],
-        );
-      case EstadoConexaoUI.conectado:
-        final percentual = conexao.bateriaPercentual;
-        conteudo = Row(
+          ),
+        ];
+      case EstadoConexao.conectando:
+        return const [
+          _Caixa(child: _LinhaCarregando(texto: 'Conectando ao equipamento')),
+        ];
+      case EstadoConexao.conectado:
+        return _conteudoConectado(resumo);
+      case EstadoConexao.desconectado:
+        return _conteudoDesconectado();
+    }
+  }
+
+  List<Widget> _conteudoDesconectado() {
+    final encontrados = _gerenciador.encontrados;
+    if (encontrados.isEmpty) {
+      return [
+        _Caixa(
+          child: Row(
+            children: [
+              const Icon(Icons.bluetooth_disabled, color: AppColors.cinza),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _buscou
+                      ? 'Nenhum equipamento SAMBA encontrado. Ligue-o, '
+                            'aproxime o celular e procure de novo.'
+                      : 'Nenhum equipamento. Ligue-o e toque em procurar.',
+                  style: const TextStyle(fontSize: 14, color: AppColors.cinza),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    return [
+      const Text(
+        'Toque no equipamento para conectar',
+        style: _estiloSecundario,
+      ),
+      const SizedBox(height: 8),
+      for (final equipamento in encontrados)
+        _ItemEquipamento(
+          equipamento: equipamento,
+          onTap: () => _conectar(equipamento),
+        ),
+    ];
+  }
+
+  List<Widget> _conteudoConectado(ResumoConexao resumo) {
+    final percentual = resumo.bateriaPercentual;
+    final estado = _gerenciador.ultimoEstado;
+    return [
+      _Caixa(
+        child: Row(
           children: [
             const Icon(Icons.bluetooth_connected, color: AppColors.azulEscuro),
             const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                conexao.nomeDispositivo ?? 'Conectado',
-                style: _estilo,
-              ),
-            ),
+            Expanded(child: Text(resumo.texto, style: _estilo)),
             BarraBateria(
-              nivel: conexao.bateriaNivel,
+              nivel: resumo.bateriaNivel,
               corCheia: AppColors.verdeAgua,
               corVazia: Colors.black12,
             ),
@@ -196,59 +383,70 @@ class _PainelConexao extends StatelessWidget {
               Text('$percentual%', style: _estilo),
             ],
           ],
-        );
-      case EstadoConexaoUI.desconectado:
-        conteudo = const Row(
-          children: [
-            Icon(Icons.bluetooth_disabled, color: AppColors.cinza),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Nenhum equipamento. Ligue-o e toque em procurar.',
-                style: TextStyle(fontSize: 14, color: AppColors.cinza),
-              ),
-            ),
-          ],
-        );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cinzaClaro,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.azulEscuro, width: 1.5),
+        ),
       ),
-      child: conteudo,
-    );
+      AvisosEquipamento(estado: estado),
+      const SizedBox(height: 16),
+      const Text(
+        'Para tarar, deixe o equipamento sem carga. No salto, a plataforma '
+        'vazia, antes de a pessoa subir.',
+        style: _estiloSecundario,
+      ),
+    ];
   }
 
-  List<Widget> _botoes(BuildContext contexto) {
-    switch (conexao.estado) {
-      case EstadoConexaoUI.desconectado:
-        return [
+  List<Widget> _botoes(BuildContext contexto, ResumoConexao resumo) {
+    final concluir = SambaBotao(
+      rotulo: 'Concluir',
+      onPressed: () => Navigator.pop(contexto),
+    );
+
+    if (resumo.simulado) return [concluir];
+
+    switch (_gerenciador.estado) {
+      case EstadoConexao.procurando:
+        return const [
           SambaBotao(
-            rotulo: 'Procurar equipamento',
-            onPressed: conexao.conectar,
+            rotulo: 'Procurando',
+            rotuloCarregando: 'Procurando...',
+            carregando: true,
+            onPressed: null,
           ),
         ];
-      case EstadoConexaoUI.procurando:
+      case EstadoConexao.conectando:
+        return const [
+          SambaBotao(
+            rotulo: 'Conectando',
+            rotuloCarregando: 'Conectando...',
+            carregando: true,
+            onPressed: null,
+          ),
+        ];
+      case EstadoConexao.conectado:
+        final estado = _gerenciador.ultimoEstado;
+        final tarando = _tarando || (estado?.taraEmAndamento ?? false);
+        final medindo = estado?.aquisicaoEmAndamento ?? false;
         return [
           SambaBotaoContorno(
-            rotulo: 'Cancelar',
-            onPressed: conexao.desconectar,
+            rotulo: tarando ? 'Tarando...' : 'Tarar',
+            onPressed: tarando || medindo ? null : _tarar,
           ),
+          const SizedBox(height: 10),
+          concluir,
+          const SizedBox(height: 10),
+          SambaBotaoContorno(rotulo: 'Desconectar', onPressed: _desconectar),
         ];
-      case EstadoConexaoUI.conectado:
+      case EstadoConexao.desconectado:
+        final jaBuscou = _buscou || _gerenciador.encontrados.isNotEmpty;
         return [
           SambaBotao(
-            rotulo: 'Concluir',
-            onPressed: () => Navigator.pop(contexto),
+            rotulo: jaBuscou ? 'Procurar novamente' : 'Procurar equipamento',
+            onPressed: _procurar,
           ),
           const SizedBox(height: 10),
           SambaBotaoContorno(
-            rotulo: 'Desconectar',
-            onPressed: conexao.desconectar,
+            rotulo: 'Fechar',
+            onPressed: () => Navigator.pop(contexto),
           ),
         ];
     }
@@ -259,4 +457,159 @@ class _PainelConexao extends StatelessWidget {
     fontWeight: FontWeight.w600,
     color: AppColors.azulEscuro,
   );
+
+  static const _estiloSecundario = TextStyle(
+    fontSize: 14,
+    color: AppColors.cinza,
+  );
+}
+
+class _SeletorSimulado extends StatelessWidget {
+  const _SeletorSimulado({required this.simulado, required this.onChanged});
+
+  final bool simulado;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Usar dados simulados',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.azulEscuro,
+                ),
+              ),
+              Text(
+                'Para demonstrações e testes, sem o equipamento',
+                style: TextStyle(fontSize: 12, color: AppColors.cinza),
+              ),
+            ],
+          ),
+        ),
+        Switch(value: simulado, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+class _Caixa extends StatelessWidget {
+  const _Caixa({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cinzaClaro,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.azulEscuro, width: 1.5),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _LinhaCarregando extends StatelessWidget {
+  const _LinhaCarregando({required this.texto});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: AppColors.azulEscuro,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            texto,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AppColors.azulEscuro,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ItemEquipamento extends StatelessWidget {
+  const _ItemEquipamento({required this.equipamento, required this.onTap});
+
+  final EquipamentoEncontrado equipamento;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final nome = equipamento.nome.isEmpty
+        ? 'Equipamento sem nome'
+        : equipamento.nome;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: AppColors.cinzaClaro,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.azulEscuro, width: 1.5),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const Icon(Icons.bluetooth, color: AppColors.azulEscuro),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        nome,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.azulEscuro,
+                        ),
+                      ),
+                      Text(
+                        '${equipamento.identificador} · '
+                        '${equipamento.rssiDbm} dBm',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.cinza,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.azulEscuro),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
