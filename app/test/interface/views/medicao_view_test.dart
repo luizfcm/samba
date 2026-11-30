@@ -1,19 +1,39 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:samba_app/funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/exercicio.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/sessao_medicao.dart';
 import 'package:samba_app/interface/views/medicao_view.dart';
 
+import '../equipamento_falso.dart';
+
+/// A fonte BLE faz `await assinatura.cancel()` ao fim de cada espera (início,
+/// tara), e esse `await` só continua no laço de eventos real, fora do tempo
+/// simulado do teste. O `runAsync` entre os `pump`s dá essa volta.
+Future<void> assentar(WidgetTester tester) async {
+  for (var volta = 0; volta < 4; volta++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
+}
+
 void main() {
   group('MedicaoView', () {
-    testWidgets('mostra as amostras e entrega a sessão finalizada', (
-      tester,
+    Object? argumentoResultado;
+
+    /// Home com um botão que abre a medição; a rota do resultado só guarda os
+    /// argumentos recebidos.
+    Future<void> abrirMedicao(
+      WidgetTester tester,
+      GerenciadorEquipamento gerenciador,
     ) async {
-      Object? argumentoResultado;
+      argumentoResultado = null;
       await tester.pumpWidget(
         MaterialApp(
-          routes: {'/medicao': (contexto) => const MedicaoView()},
+          routes: {
+            '/medicao': (contexto) => MedicaoView(gerenciador: gerenciador),
+          },
           onGenerateRoute: (configuracao) {
             argumentoResultado = configuracao.arguments;
             return MaterialPageRoute(builder: (contexto) => const Text('fim'));
@@ -30,9 +50,19 @@ void main() {
           ),
         ),
       );
-
       await tester.tap(find.text('abrir'));
       await tester.pump();
+    }
+
+    testWidgets('mostra as amostras e entrega a sessão finalizada', (
+      tester,
+    ) async {
+      final gerenciador = GerenciadorEquipamento(
+        conector: ConectorFalso(),
+        modo: ModoAquisicao.simulado,
+      );
+      addTearDown(gerenciador.dispose);
+      await abrirMedicao(tester, gerenciador);
       for (var passo = 0; passo < 3; passo++) {
         await tester.pump(const Duration(milliseconds: 500));
       }
@@ -54,6 +84,92 @@ void main() {
       final sessao = argumentos['sessao'] as SessaoMedicao;
       expect(sessao.finalizada, isTrue);
       expect(sessao.exercicio, Exercicio.remada);
+      expect(sessao.quantidadeAmostras, greaterThan(0));
+      expect(argumentos['motivoInterrupcao'], isNull);
+      expect(argumentos['semCalibracao'], isFalse);
+    });
+
+    testWidgets('sem equipamento conectado, mostra o erro e deixa voltar', (
+      tester,
+    ) async {
+      final gerenciador = GerenciadorEquipamento(conector: ConectorFalso());
+      addTearDown(gerenciador.dispose);
+      await abrirMedicao(tester, gerenciador);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Não foi possível iniciar a medição'), findsOneWidget);
+      expect(
+        find.textContaining('Nenhum equipamento conectado'),
+        findsOneWidget,
+      );
+      expect(find.text('Tentar novamente'), findsOneWidget);
+      expect(find.text('Conexão do equipamento'), findsOneWidget);
+      expect(find.text('Finalizar Medição'), findsNothing);
+
+      await tester.tap(find.text('Voltar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('abrir'), findsOneWidget);
+    });
+
+    testWidgets('mostra o erro quando o equipamento não confirma o início', (
+      tester,
+    ) async {
+      final conector = ConectorFalso()..responderAoStart = false;
+      final gerenciador = GerenciadorEquipamento(conector: conector);
+      addTearDown(gerenciador.dispose);
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await conectarEquipamento(tester, gerenciador);
+
+      await abrirMedicao(tester, gerenciador);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Esperando a confirmação do equipamento, que nunca vem.
+      expect(find.text('Iniciando aquisição...'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await assentar(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Não foi possível iniciar a medição'), findsOneWidget);
+      expect(
+        find.text('O equipamento não confirmou o início da aquisição.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('mostra o motivo quando o equipamento desconecta e deixa ver '
+        'o resultado parcial', (tester) async {
+      final conector = ConectorFalso();
+      final gerenciador = GerenciadorEquipamento(conector: conector);
+      addTearDown(gerenciador.dispose);
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await conectarEquipamento(tester, gerenciador);
+
+      await abrirMedicao(tester, gerenciador);
+      await tester.pump(const Duration(milliseconds: 300));
+      await assentar(tester);
+      expect(find.textContaining('amostras recebidas'), findsOneWidget);
+      expect(find.text('Medição interrompida'), findsNothing);
+
+      conector.conexoes.single.cair();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await assentar(tester);
+
+      expect(find.text('Medição interrompida'), findsOneWidget);
+      expect(find.text('O equipamento desconectou.'), findsOneWidget);
+      expect(find.text('Medir novamente'), findsOneWidget);
+
+      await tester.tap(find.text('Ver resultado parcial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('fim'), findsOneWidget);
+      final argumentos = argumentoResultado as Map;
+      expect(argumentos['motivoInterrupcao'], 'O equipamento desconectou.');
+      expect(argumentos['semCalibracao'], isTrue);
+      final sessao = argumentos['sessao'] as SessaoMedicao;
+      expect(sessao.finalizada, isTrue);
       expect(sessao.quantidadeAmostras, greaterThan(0));
     });
   });

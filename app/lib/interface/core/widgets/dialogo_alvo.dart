@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app_colors.dart';
+
 /// Resposta do diálogo da força-alvo.
 class RespostaAlvo {
   const RespostaAlvo(this.valorN);
@@ -59,9 +61,24 @@ class _DialogoAlvoState extends State<_DialogoAlvo> {
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => _definir(),
+        // O tema escuro do app deixaria o número quase branco sobre o fundo
+        // branco do diálogo.
+        style: const TextStyle(
+          color: AppColors.azulEscuro,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+        cursorColor: AppColors.azulEscuro,
         decoration: InputDecoration(
           labelText: 'Alvo em newtons',
+          labelStyle: const TextStyle(color: AppColors.cinza),
+          floatingLabelStyle: const TextStyle(color: AppColors.azulEscuro),
           suffixText: 'N',
+          suffixStyle: const TextStyle(
+            color: AppColors.azulEscuro,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
           errorText: _erro,
         ),
       ),

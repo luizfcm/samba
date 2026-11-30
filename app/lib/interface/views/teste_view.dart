@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../../funcionalidades/conexao/aplicacao/conexao_equipamento_simulada.dart';
+import '../../funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import '../../funcionalidades/medicao/dominio/exercicio.dart';
 import '../core/app_colors.dart';
+import '../core/widgets/avisos_equipamento.dart';
+import '../core/widgets/barra_bateria.dart';
 import '../core/widgets/samba_botao.dart';
+import '../core/widgets/samba_campo.dart';
 import '../core/widgets/samba_cartao.dart';
 import '../core/widgets/samba_pagina.dart';
 import '../core/widgets/status_conexao.dart';
-import '../core/widgets/samba_campo.dart';
-import '../core/widgets/barra_bateria.dart';
 
 class TesteView extends StatefulWidget {
-  const TesteView({super.key, this.conexao});
+  const TesteView({super.key, required this.gerenciador});
 
-  final ConexaoEquipamentoSimulada? conexao;
+  final GerenciadorEquipamento gerenciador;
 
   @override
   State<TesteView> createState() => _TesteViewState();
@@ -23,8 +24,7 @@ class _TesteViewState extends State<TesteView> {
   String tipoExercicio = 'Remada';
   bool _tentouIniciar = false;
 
-  ConexaoEquipamentoSimulada get _conexao =>
-      widget.conexao ?? ConexaoEquipamentoSimulada.instancia;
+  GerenciadorEquipamento get _gerenciador => widget.gerenciador;
 
   Exercicio get _exercicio => switch (tipoExercicio) {
     'Salto Vertical' => Exercicio.salto,
@@ -34,9 +34,9 @@ class _TesteViewState extends State<TesteView> {
   };
 
   void _iniciar() {
-    if (!_conexao.conectado) {
+    if (!ResumoConexao.de(_gerenciador).pronto) {
       setState(() => _tentouIniciar = true);
-      mostrarPainelConexao(context, conexao: _conexao);
+      mostrarPainelConexao(context, gerenciador: _gerenciador);
       return;
     }
     Navigator.pushNamed(context, '/medicao', arguments: _exercicio);
@@ -50,38 +50,57 @@ class _TesteViewState extends State<TesteView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CartaoConexao(
-            conexao: _conexao,
-            onTap: () => mostrarPainelConexao(context, conexao: _conexao),
-          ),
-          const SizedBox(height: 28),
-          const Text(
-            'Selecione a Modalidade',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.azulEscuro,
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _CartaoConexao(
+                    gerenciador: _gerenciador,
+                    onTap: () => mostrarPainelConexao(
+                      context,
+                      gerenciador: _gerenciador,
+                    ),
+                  ),
+                  ListenableBuilder(
+                    listenable: _gerenciador,
+                    builder: (context, _) => AvisosEquipamento(
+                      estado: ResumoConexao.de(_gerenciador).conectado
+                          ? _gerenciador.ultimoEstado
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Selecione a Modalidade',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.azulEscuro,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _opcaoModalidade('Remada'),
+                  const SizedBox(height: 10),
+                  _opcaoModalidade('Extensora'),
+                  const SizedBox(height: 10),
+                  _opcaoModalidade('Salto Vertical'),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 14),
-          _opcaoModalidade('Remada'),
-          const SizedBox(height: 10),
-          _opcaoModalidade('Extensora'),
-          const SizedBox(height: 10),
-          _opcaoModalidade('Salto Vertical'),
-          const SizedBox(height: 10),
-          _opcaoModalidade('Levantamento Terra'),
-          const Spacer(),
-
           ListenableBuilder(
-            listenable: _conexao,
+            listenable: _gerenciador,
             builder: (context, _) {
-              final bloqueado = _tentouIniciar && !_conexao.conectado;
+              final bloqueado =
+                  _tentouIniciar && !ResumoConexao.de(_gerenciador).pronto;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (bloqueado)
                     const SambaErro('Conecte o equipamento para iniciar'),
+                  const SizedBox(height: 10),
                   SambaBotao(rotulo: 'Iniciar Medição', onPressed: _iniciar),
                 ],
               );
@@ -127,38 +146,45 @@ class _TesteViewState extends State<TesteView> {
 }
 
 class _CartaoConexao extends StatelessWidget {
-  const _CartaoConexao({required this.conexao, required this.onTap});
+  const _CartaoConexao({required this.gerenciador, required this.onTap});
 
-  final ConexaoEquipamentoSimulada conexao;
+  final GerenciadorEquipamento gerenciador;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: conexao,
+      listenable: gerenciador,
       builder: (context, _) {
-        final conectado = conexao.conectado;
-        final procurando = conexao.estado == EstadoConexaoUI.procurando;
+        final resumo = ResumoConexao.de(gerenciador);
+        final pronto = resumo.pronto;
 
         final String subtitulo;
-        if (conectado) {
-          subtitulo = conexao.nomeDispositivo ?? 'Conectado';
-        } else if (procurando) {
-          subtitulo = 'Procurando equipamento...';
+        if (resumo.conectado || resumo.simulado || resumo.ocupado) {
+          subtitulo = resumo.texto;
         } else {
           subtitulo = 'Toque para conectar';
         }
 
+        final IconData icone;
+        if (resumo.simulado) {
+          icone = Icons.science_outlined;
+        } else if (resumo.conectado) {
+          icone = Icons.bluetooth_connected;
+        } else {
+          icone = Icons.bluetooth_disabled;
+        }
+
         return SambaCartao(
-          cor: conectado ? AppColors.azulEscuro : AppColors.cinzaClaro,
+          cor: pronto ? AppColors.azulEscuro : AppColors.cinzaClaro,
           onTap: onTap,
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: conectado
+                backgroundColor: pronto
                     ? AppColors.verdeLimao
                     : AppColors.cinza,
-                child: procurando
+                child: resumo.ocupado
                     ? const SizedBox(
                         width: 20,
                         height: 20,
@@ -168,12 +194,8 @@ class _CartaoConexao extends StatelessWidget {
                         ),
                       )
                     : Icon(
-                        conectado
-                            ? Icons.bluetooth_connected
-                            : Icons.bluetooth_disabled,
-                        color: conectado
-                            ? AppColors.azulEscuro
-                            : AppColors.branco,
+                        icone,
+                        color: pronto ? AppColors.azulEscuro : AppColors.branco,
                       ),
               ),
               const SizedBox(width: 14),
@@ -184,9 +206,7 @@ class _CartaoConexao extends StatelessWidget {
                     Text(
                       'Status do Dispositivo',
                       style: TextStyle(
-                        color: conectado
-                            ? AppColors.cinzaClaro
-                            : AppColors.cinza,
+                        color: pronto ? AppColors.cinzaClaro : AppColors.cinza,
                         fontSize: 12,
                       ),
                     ),
@@ -194,9 +214,7 @@ class _CartaoConexao extends StatelessWidget {
                       subtitulo,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: conectado
-                            ? AppColors.branco
-                            : AppColors.azulEscuro,
+                        color: pronto ? AppColors.branco : AppColors.azulEscuro,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -204,9 +222,9 @@ class _CartaoConexao extends StatelessWidget {
                   ],
                 ),
               ),
-              if (conectado)
-                BarraBateria(nivel: conexao.bateriaNivel)
-              else
+              if (resumo.conectado)
+                BarraBateria(nivel: resumo.bateriaNivel)
+              else if (!resumo.simulado)
                 const Icon(Icons.power_settings_new, color: AppColors.cinza),
             ],
           ),

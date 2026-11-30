@@ -46,6 +46,7 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
     this._medicao,
     this._estado,
     this._controle,
+    this._bateria,
     this.mtu,
   );
 
@@ -53,6 +54,7 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
   static final _uuidMedicao = Guid('1d770002-fc8b-4e8e-aa34-c86e1b9eeaf5');
   static final _uuidControle = Guid('1d770003-fc8b-4e8e-aa34-c86e1b9eeaf5');
   static final _uuidEstado = Guid('1d770004-fc8b-4e8e-aa34-c86e1b9eeaf5');
+  static final _uuidBateria = Guid('1d770005-fc8b-4e8e-aa34-c86e1b9eeaf5');
   static const mtuDesejado = 247;
 
   final BluetoothDevice _dispositivo;
@@ -60,10 +62,14 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
   final BluetoothCharacteristic _estado;
   final BluetoothCharacteristic _controle;
 
+  /// Nula quando o firmware não oferece a medição de bateria.
+  final BluetoothCharacteristic? _bateria;
+
   /// MTU obtido na negociação da conexão.
   final int mtu;
   final _medicoes = StreamController<Uint8List>.broadcast();
   final _estados = StreamController<Uint8List>.broadcast();
+  final _baterias = StreamController<Uint8List>.broadcast();
   final _assinaturas = <StreamSubscription<Object?>>[];
   final _fim = Completer<void>();
   bool _encerrada = false;
@@ -125,6 +131,11 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
         return encontrada;
       }
 
+      // A bateria é informação extra: o firmware sem ela continua servindo.
+      BluetoothCharacteristic? opcional(Guid uuid) => servico.characteristics
+          .where((caracteristica) => caracteristica.uuid == uuid)
+          .firstOrNull;
+
       var mtu = dispositivo.mtuNow;
       if (Platform.isAndroid) {
         mtu = await dispositivo.requestMtu(mtuDesejado);
@@ -138,6 +149,7 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
         caracteristica(_uuidMedicao),
         caracteristica(_uuidEstado),
         caracteristica(_uuidControle),
+        opcional(_uuidBateria),
         mtu,
       );
       await conexao._ativarNotificacoes();
@@ -155,11 +167,21 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
   Stream<Uint8List> get estados => _estados.stream;
 
   @override
+  Stream<Uint8List> get baterias => _baterias.stream;
+
+  @override
   Future<void> get encerrada => _fim.future;
 
   @override
   Future<Uint8List> lerEstado() async =>
       Uint8List.fromList(await _estado.read());
+
+  @override
+  Future<Uint8List?> lerBateria() async {
+    final bateria = _bateria;
+    if (bateria == null) return null;
+    return Uint8List.fromList(await bateria.read());
+  }
 
   @override
   Future<void> escreverControle(Uint8List comando) =>
@@ -195,6 +217,21 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
       );
     await _medicao.setNotifyValue(true);
     await _estado.setNotifyValue(true);
+
+    final bateria = _bateria;
+    if (bateria != null && bateria.properties.notify) {
+      _assinaturas.add(
+        bateria.onValueReceived.listen(
+          (valor) => _baterias.add(Uint8List.fromList(valor)),
+        ),
+      );
+      try {
+        await bateria.setNotifyValue(true);
+      } catch (_) {
+        // Sem a notificação da bateria a conexão segue; o nível fica no valor
+        // lido ao conectar.
+      }
+    }
   }
 
   Future<void> _encerrar() async {
@@ -205,6 +242,7 @@ class ConexaoEquipamentoBluetooth implements ConexaoEquipamento {
     _assinaturas.clear();
     await _medicoes.close();
     await _estados.close();
+    await _baterias.close();
     if (!_fim.isCompleted) _fim.complete();
   }
 }

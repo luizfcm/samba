@@ -57,7 +57,7 @@ class CartoesResumo extends StatelessWidget {
           ),
           SambaMetrica(
             titulo: 'Altura média',
-            valor: formatarValor(r.alturaMediaM, 2, 'm'),
+            valor: formatarAlturaCm(r.alturaMediaM),
             subtitulo: 'média de ${r.saltos} saltos',
           ),
           SambaMetrica(

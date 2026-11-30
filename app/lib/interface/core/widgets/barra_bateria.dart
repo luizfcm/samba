@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 
+int nivelBateria(int percentual) => (percentual / 25).ceil().clamp(0, 4);
+
 /// Widget que exibe uma barra de bateria com 4 divisões e um indicador de nível.
 class BarraBateria extends StatelessWidget {
   const BarraBateria({

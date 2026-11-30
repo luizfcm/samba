@@ -29,6 +29,15 @@ class SambaBotao extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.verdeLimao,
           foregroundColor: AppColors.azulEscuro,
+          // Sem estas cores, o botão desativado usa as do tema escuro do app
+          // (branco translúcido), que somem sobre o fundo branco da tela. Ao
+          // carregar, o botão mantém a cor e só o texto e o indicador giram.
+          disabledBackgroundColor: carregando
+              ? AppColors.verdeLimao
+              : AppColors.verdeLimao.withValues(alpha: 0.45),
+          disabledForegroundColor: carregando
+              ? AppColors.azulEscuro
+              : AppColors.azulEscuro.withValues(alpha: 0.5),
           elevation: 0,
           shape: const StadiumBorder(),
         ),
@@ -73,11 +82,25 @@ class SambaBotaoContorno extends StatelessWidget {
       height: 52,
       child: OutlinedButton(
         onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.azulEscuro,
-          side: const BorderSide(color: AppColors.azulEscuro, width: 1.5),
-          shape: const StadiumBorder(),
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              foregroundColor: AppColors.azulEscuro,
+              // O texto desativado também usaria o branco translúcido do tema
+              // escuro, invisível sobre o fundo branco.
+              disabledForegroundColor: AppColors.azulEscuro.withValues(
+                alpha: 0.4,
+              ),
+              shape: const StadiumBorder(),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith(
+                (estados) => BorderSide(
+                  color: estados.contains(WidgetState.disabled)
+                      ? AppColors.azulEscuro.withValues(alpha: 0.4)
+                      : AppColors.azulEscuro,
+                  width: 1.5,
+                ),
+              ),
+            ),
         child: Text(
           rotulo,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),

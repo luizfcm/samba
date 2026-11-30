@@ -18,6 +18,7 @@ import '../core/widgets/cartoes_resumo.dart';
 import '../core/widgets/grafico_forca_ao_vivo.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_pagina.dart';
+import '../core/widgets/avisos_equipamento.dart';
 
 class ResultadoView extends StatefulWidget {
   const ResultadoView({super.key});
@@ -30,6 +31,13 @@ class _ResultadoViewState extends State<ResultadoView> {
   SessaoMedicao? _sessao;
   double? _forcaAlvoN;
   bool _somenteLeitura = false;
+
+  int _amostrasSaturadas = 0;
+  int _amostrasComErroAdc = 0;
+  bool _semCalibracao = false;
+  String? _motivoInterrupcao;
+  String? _avisoFinalizacao;
+
   List<FlSpot> _pontosCurva = const [];
   ResumoSessao _resumo = const ResumoNaoProcessado('Sem dados.');
   bool _inicializado = false;
@@ -49,6 +57,11 @@ class _ResultadoViewState extends State<ResultadoView> {
       sessao = args['sessao'] as SessaoMedicao?;
       _forcaAlvoN = args['forcaAlvoN'] as double?;
       _somenteLeitura = args['somenteLeitura'] == true;
+      _amostrasSaturadas = args['amostrasSaturadas'] as int? ?? 0;
+      _amostrasComErroAdc = args['amostrasComErroAdc'] as int? ?? 0;
+      _semCalibracao = args['semCalibracao'] == true;
+      _motivoInterrupcao = args['motivoInterrupcao'] as String?;
+      _avisoFinalizacao = args['avisoFinalizacao'] as String?;
     } else if (args is SessaoMedicao) {
       sessao = args;
     }
@@ -208,7 +221,19 @@ class _ResultadoViewState extends State<ResultadoView> {
                   const SizedBox(height: 16),
                   Expanded(
                     child: SingleChildScrollView(
-                      child: CartoesResumo(resumo: _resumo),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AvisosResultado(
+                            amostrasSaturadas: _amostrasSaturadas,
+                            amostrasComErroAdc: _amostrasComErroAdc,
+                            semCalibracao: _semCalibracao,
+                            motivoInterrupcao: _motivoInterrupcao,
+                            avisoFinalizacao: _avisoFinalizacao,
+                          ),
+                          CartoesResumo(resumo: _resumo),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

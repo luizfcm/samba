@@ -22,6 +22,11 @@ class SambaMetrica extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Sobre o verde-limão, o cinza do título e o verde-água do subtítulo
+    // ficam apagados; no destaque tudo usa o azul escuro.
+    final corTitulo = destaque ? AppColors.azulEscuro : AppColors.cinza;
+    final corSubtitulo = destaque ? AppColors.azulEscuro : AppColors.verdeAgua;
+
     return SambaCartao(
       cor: destaque ? AppColors.verdeLimao : AppColors.cinzaClaro,
       padding: compacto
@@ -32,10 +37,10 @@ class SambaMetrica extends StatelessWidget {
         children: [
           Text(
             titulo,
-            style: const TextStyle(
-              color: AppColors.cinza,
+            style: TextStyle(
+              color: corTitulo,
               fontSize: 12,
-              fontWeight: FontWeight.w500,
+              fontWeight: destaque ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
           SizedBox(height: compacto ? 4 : 8),
@@ -55,8 +60,8 @@ class SambaMetrica extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitulo!,
-              style: const TextStyle(
-                color: AppColors.verdeAgua,
+              style: TextStyle(
+                color: corSubtitulo,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
