@@ -108,9 +108,10 @@ void main() {
     test('descreve o primeiro salto da decolagem à aterrissagem', () {
       final salto = processar(gerarSerieSalto(ruidoN: 0)).saltos.first;
 
-      // Repouso de 2 s, descida e propulsão de 0,3 s cada e voo de 0,4 s.
-      expect(salto.inicioS, greaterThanOrEqualTo(2));
-      expect(salto.inicioS, lessThan(2.1));
+      // Repouso de 2 s, descida e propulsão de 0,3 s cada e voo de 0,4 s. A
+      // primeira amostra fora do peso é a de 2,001 s; a integração começa
+      // 30 ms antes.
+      expect(salto.inicioS, closeTo(1.971, 1e-9));
       expect(salto.decolagemS, 2.6);
       expect(salto.aterrissagemS, 3.0);
       expect(salto.pontos.first.tempoS, salto.inicioS);
@@ -152,8 +153,35 @@ void main() {
 
       expect(resultado.massaKg, closeTo(75, 75 * 0.005));
       expect(resultado.saltos, hasLength(10));
-      // 3 s de plataforma vazia e 2 s de repouso antes da primeira descida.
-      expect(resultado.saltos.first.inicioS, closeTo(5.011, 0.002));
+      // 3 s de plataforma vazia e 2 s de repouso antes da primeira descida; o
+      // ruído de ±2 N adia o início do movimento em cerca de 3 ms, e a
+      // integração começa 30 ms antes dele.
+      expect(resultado.saltos.first.inicioS, closeTo(4.973, 0.002));
+    });
+
+    test('não começa a integração antes da aterrissagem anterior', () {
+      final resultado =
+          const ProcessadorSalto(antecedenciaIntegracaoUs: 10000000).processar(
+            amostras: amostras(gerarSerieSalto(saltos: 2, ruidoN: 0)),
+            parametros: {},
+          );
+
+      final [primeiro, segundo] = resultado.saltos;
+      // A janela da massa vai de 0 a 1 s.
+      expect(primeiro.inicioS, 1);
+      expect(segundo.inicioS, primeiro.aterrissagemS);
+    });
+
+    test('começa a integração no início do movimento sem antecedência', () {
+      final salto = const ProcessadorSalto(antecedenciaIntegracaoUs: 0)
+          .processar(
+            amostras: amostras(gerarSerieSalto(ruidoN: 0)),
+            parametros: {},
+          )
+          .saltos
+          .first;
+
+      expect(salto.inicioS, closeTo(2.001, 1e-9));
     });
 
     test('ignora o salto anterior ao primeiro repouso', () {
@@ -205,9 +233,8 @@ void main() {
     test('separa a frenagem e a propulsão pela velocidade', () {
       final salto = processar(gerarSerieSalto(ruidoN: 0)).saltos.first;
 
-      // Fim da descida: v = −2 × 4 × 0,3 / π. A integração começa 11 ms
-      // depois do início da descida, por isso a tolerância de 5 mm/s.
-      expect(salto.velocidadeMinimaMs, closeTo(-0.764, 0.005));
+      // Fim da descida: v = −2 × 4 × 0,3 / π = −0,7639 m/s.
+      expect(salto.velocidadeMinimaMs, closeTo(-0.7639, 0.0001));
       // Retorno a v = 0 após 0,1065 s de propulsão, com amostras de 1 ms.
       expect(salto.tempoFrenagemS, closeTo(0.1065, 0.001));
       // m × |v mín| = 75 × 0,764 e m × v decolagem = 75 × 1,962.
