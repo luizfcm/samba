@@ -28,6 +28,8 @@ flutter analyze
 flutter test
 ```
 
+As mesmas verificações rodam automaticamente em todo pull request e em todo push na `main`.
+
 Os testes da fonte simulada usam temporizadores reais, então o momento de cada entrega pode variar um pouco.
 
 ## Documentação técnica
