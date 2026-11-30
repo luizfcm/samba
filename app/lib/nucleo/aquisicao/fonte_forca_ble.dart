@@ -53,12 +53,17 @@ class FonteForcaBle implements FonteForca {
   late final StreamSubscription<Uint8List> _assinaturaEstados;
   EstadoEquipamento? _ultimoEstado;
   int _pacotesInvalidos = 0;
+  int _pacotesDescartadosAoIniciar = 0;
+  bool _descartandoPacotes = false;
   bool _adquirindo = false;
   Future<void>? _paradaDoEquipamento;
   void Function()? _aoProgredir;
 
   EstadoEquipamento? get ultimoEstado => _ultimoEstado;
   int get pacotesInvalidos => _pacotesInvalidos;
+
+  /// Pacotes da aquisição anterior descartados no último [iniciar].
+  int get pacotesDescartadosAoIniciar => _pacotesDescartadosAoIniciar;
 
   @override
   Stream<AmostraForca> get amostras => _amostras.stream;
@@ -68,19 +73,26 @@ class FonteForcaBle implements FonteForca {
 
   /// Desliga o modo bruto, se estiver ligado, e espera o bit de aquisição em
   /// andamento; sem confirmação, envia STOP e lança [TimeoutException]. Se o
-  /// equipamento já estiver adquirindo, para e espera o fim da fila antes.
+  /// equipamento já estiver adquirindo, para e espera o fim da fila antes,
+  /// descartando os pacotes dela: só os enviados depois do START chegam.
   @override
   Future<void> iniciar() async {
     if (_adquirindo) return;
 
+    _pacotesDescartadosAoIniciar = 0;
     final estado = EstadoEquipamento.decodificar(await _conexao.lerEstado());
     _ultimoEstado = estado;
-    if (estado.aquisicaoEmAndamento) {
-      await _pararEAguardarFila(
-        'O equipamento não parou a aquisição anterior.',
-      );
+    _descartandoPacotes = estado.aquisicaoEmAndamento;
+    try {
+      if (estado.aquisicaoEmAndamento) {
+        await _pararEAguardarFila(
+          'O equipamento não parou a aquisição anterior.',
+        );
+      }
+      if (estado.modoBruto) await _enviar(_desligarModoBruto);
+    } finally {
+      _descartandoPacotes = false;
     }
-    if (estado.modoBruto) await _enviar(_desligarModoBruto);
 
     try {
       await _enviarEAguardar(
@@ -193,6 +205,10 @@ class FonteForcaBle implements FonteForca {
 
   void _receberPacote(Uint8List pacote) {
     _aoProgredir?.call();
+    if (_descartandoPacotes) {
+      _pacotesDescartadosAoIniciar++;
+      return;
+    }
     final List<AmostraForca> amostras;
     try {
       amostras = PacoteMedicao.decodificar(pacote);
