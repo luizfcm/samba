@@ -52,7 +52,7 @@ O pacote leva até 20 amostras: `16 + 6 × 20 = 136` bytes. O firmware envia um 
 | 2 | Sem calibração: ligado enquanto a calibração for a nominal |
 | 3 | Erro no ADC: registradores errados, DRDY parado por mais de 100 ms, 250 leituras iguais seguidas ou AVDD abaixo de 4,5 V |
 | 4 | Modo bruto: `force_mN` carrega contagens do ADC em vez de mN |
-| 5 | Aquisição em andamento: ligado após START, desligado após STOP |
+| 5 | Aquisição em andamento ou fila ainda sendo entregue: liga após START e desliga só depois do último pacote |
 | 6–15 | Reservados |
 
 O AVDD só é medido no START e a cada 2 s com a aquisição parada.
@@ -80,7 +80,7 @@ Os comandos são escritos na característica Controle. O primeiro byte é o opco
 | 0x04 | MODO_BRUTO | uint8: 1 liga, 0 desliga | 2 |
 | 0x05 | SET_CALIBRACAO | fator float32, deslocamento int32 | 9 |
 
-START inicia a aquisição e zera a sequência e o timestamp: a primeira amostra enviada depois dele tem sequência 0 e timestamp 0. STOP interrompe a aquisição; a fila do firmware ainda entrega os pacotes pendentes, e o aplicativo só encerra a coleta depois de cerca de 0,6 s sem pacotes. TARE inicia a tara no firmware, sinalizada pelo bit 1 de status enquanto estiver em andamento, e ao terminar grava as contagens atuais como deslocamento. MODO_BRUTO liga ou desliga o envio de contagens do ADC, sinalizado pelo bit 4. SET_CALIBRACAO grava o fator e o deslocamento de calibração.
+START inicia a aquisição e zera a sequência e o timestamp: a primeira amostra enviada depois dele tem sequência 0 e timestamp 0. STOP interrompe a aquisição, mas a fila do firmware ainda entrega os pacotes pendentes, o que pode levar dezenas de segundos num rádio lento; o bit 5 só desliga depois do último pacote, e é por ele, não por um intervalo sem pacotes, que o aplicativo sabe que a coleta terminou. Um STOP repetido durante o esvaziamento não tem efeito. A desconexão descarta a fila. TARE inicia a tara no firmware, sinalizada pelo bit 1 de status enquanto estiver em andamento, e ao terminar grava as contagens atuais como deslocamento. MODO_BRUTO liga ou desliga o envio de contagens do ADC, sinalizado pelo bit 4. SET_CALIBRACAO grava o fator e o deslocamento de calibração.
 
 Os comandos não têm resposta direta. O efeito aparece na característica Estado, que notifica o aplicativo quando o status ou a calibração mudam; no caso de START e STOP, pelo bit 5.
 
@@ -108,6 +108,6 @@ O decodificador lança `FormatException` para versão diferente de 2, `count` ig
 
 `EstadoEquipamento.decodificar` lê os 13 bytes da característica Estado e expõe cada bit de status; lança `FormatException` para tamanho diferente de 13 ou versão diferente de 2.
 
-`FonteForcaBle` implementa a fonte de força sobre uma `ConexaoEquipamento`. Ela decodifica cada pacote de medição, conta e ignora os inválidos, e transforma erro ou fim da conexão em erro no fluxo de amostras. Para iniciar, se o Estado já mostrar a aquisição em andamento, envia STOP e espera o silêncio dos pacotes e o bit 5 desligar; depois desliga o modo bruto se ele estiver ligado, envia START e espera o bit 5, por até 2 s; sem confirmação, envia STOP e falha. Para parar, envia STOP e conclui depois de 600 ms sem pacotes, com espera máxima de 10 s. Se, durante a aquisição, o bit 5 desligar sem STOP do aplicativo, a fonte continua entregando os pacotes até o mesmo silêncio e então encerra o fluxo de amostras com o erro "O equipamento parou a medição sozinho.". Para tarar, envia TARE e espera o bit 1 ligar e desligar, por até 3 s. Os tempos são configuráveis no construtor.
+`FonteForcaBle` implementa a fonte de força sobre uma `ConexaoEquipamento`. Ela decodifica cada pacote de medição, conta e ignora os inválidos, e transforma erro ou fim da conexão em erro no fluxo de amostras. Para parar, assina os Estados, envia STOP e espera o bit 5 desligar; a espera só falha se passarem 5 s sem pacote nem Estado, sem limite total. Depois do bit desligado, a fonte ainda aceita pacotes por 200 ms, caso as notificações de Medição e Estado cheguem fora de ordem. Para iniciar, se o Estado já mostrar o bit 5 ligado, faz a mesma parada; depois desliga o modo bruto se ele estiver ligado, envia START e espera o bit 5, por até 2 s; sem confirmação, envia STOP e falha. Se, durante a aquisição, o bit 5 desligar sem STOP do aplicativo, a fila já foi entregue: depois dos mesmos 200 ms, a fonte encerra o fluxo de amostras com o erro "O equipamento parou a medição sozinho.", e um pedido de parada nesse meio-tempo espera esse encerramento sem enviar STOP. Para tarar, envia TARE e espera o bit 1 ligar e desligar, por até 3 s. Os tempos são configuráveis no construtor.
 
 `ConexaoEquipamentoBluetooth`, sobre o `flutter_blue_plus`, busca pelo UUID do serviço com tempo limite e para a busca antes de conectar. Ao conectar, descobre os serviços, pede MTU 247 e prioridade alta e ativa as notificações de Medição e Estado antes de qualquer escrita em Controle, que é feita com resposta. Uma desconexão pelo equipamento vira erro e fim do fluxo de medições.
