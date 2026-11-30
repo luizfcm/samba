@@ -192,19 +192,21 @@ void main() {
       ]);
     });
 
-    test('inicia só depois de a placa entregar a fila anterior', () async {
+    test('descarta a fila anterior e inicia só depois de ela acabar', () async {
       conexao.estadoAtual = estadoComStatus(0x0024);
       var filaEntregue = false;
       bool? startComFilaEntregue;
       conexao.responder = (comando) {
         if (comando.first == 0x02) {
-          for (final atrasoMs in [30, 60]) {
+          // Pacotes a cada 200 ms por 800 ms, mais que os 300 ms sem progresso,
+          // e um atrasado 20 ms depois do bit desligado.
+          for (final atrasoMs in [200, 400, 600, 820]) {
             Timer(
               Duration(milliseconds: atrasoMs),
               () => conexao.notificarMedicao(bytesHex(pacoteParcialFirmware)),
             );
           }
-          Timer(const Duration(milliseconds: 90), () {
+          Timer(const Duration(milliseconds: 800), () {
             filaEntregue = true;
             conexao.notificarEstado(0x0004);
           });
@@ -216,14 +218,54 @@ void main() {
       };
 
       await fonte.iniciar();
+      await aguardarEntregas();
 
       expect(startComFilaEntregue, isTrue);
       expect(conexao.comandos, [
         [0x02],
         [0x01],
       ]);
-      expect(recebidas, hasLength(12));
+      expect(recebidas, isEmpty);
+      expect(fonte.pacotesDescartadosAoIniciar, 4);
       expect(fonte.ultimoEstado!.aquisicaoEmAndamento, isTrue);
+
+      conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
+      await aguardarEntregas();
+      expect(recebidas, hasLength(20));
+    });
+
+    test('começa a sessão nova só com as amostras depois do START', () async {
+      // Pacote da aquisição anterior, com a sequência 5000 em vez de 20.
+      final pacoteAnterior = bytesHex(pacoteParcialFirmware)
+        ..setRange(4, 8, [0x88, 0x13, 0x00, 0x00]);
+      // O dispose do controlador ainda envia STOP; a referência local evita
+      // que a resposta chegue à conexão do teste seguinte.
+      final placa = conexao..estadoAtual = estadoComStatus(0x0024);
+      placa.responder = (comando) {
+        if (comando.first == 0x02) {
+          placa.notificarMedicao(pacoteAnterior);
+          Timer(
+            const Duration(milliseconds: 30),
+            () => placa.notificarEstado(0x0004),
+          );
+        }
+        if (comando.first == 0x01) {
+          placa.notificarEstado(0x0024);
+          placa.notificarMedicao(bytesHex(pacoteCompletoFirmware));
+        }
+      };
+      final controlador = ControladorMedicao(fonte: fonte);
+      addTearDown(controlador.dispose);
+
+      await controlador.iniciar(Exercicio.remada);
+      await aguardarEntregas();
+
+      expect(controlador.interrompida, isFalse);
+      expect(controlador.estado, EstadoMedicao.medindo);
+      expect(controlador.sessao!.amostras.map((amostra) => amostra.sequencia), [
+        for (var indice = 0; indice < 20; indice++) indice,
+      ]);
+      expect(fonte.pacotesDescartadosAoIniciar, 1);
     });
 
     test('não inicia se a aquisição anterior não parar', () async {
