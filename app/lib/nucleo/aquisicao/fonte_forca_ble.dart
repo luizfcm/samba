@@ -8,7 +8,8 @@ import '../modelos/amostra_forca.dart';
 import 'fonte_forca.dart';
 
 /// Fonte do equipamento pelo protocolo BLE v2. Pacotes inválidos são contados
-/// e ignorados; erro ou fim do fluxo de medições vira erro em [amostras].
+/// e ignorados; erro ou fim do fluxo de medições, ou a aquisição desligada
+/// pelo equipamento sem STOP do app, vira erro em [amostras].
 class FonteForcaBle implements FonteForca {
   FonteForcaBle({
     required this._conexao,
@@ -47,6 +48,7 @@ class FonteForcaBle implements FonteForca {
   EstadoEquipamento? _ultimoEstado;
   int _pacotesInvalidos = 0;
   bool _adquirindo = false;
+  Future<void>? _paradaDoEquipamento;
   void Function()? _aoReceberPacote;
 
   EstadoEquipamento? get ultimoEstado => _ultimoEstado;
@@ -88,7 +90,10 @@ class FonteForcaBle implements FonteForca {
   /// se os pacotes não pararem em [tempoLimiteParada].
   @override
   Future<void> parar() async {
-    if (!_adquirindo) return;
+    if (!_adquirindo) {
+      await _paradaDoEquipamento;
+      return;
+    }
     _adquirindo = false;
     await _enviar(_stop);
     await _aguardarSilencio();
@@ -217,5 +222,23 @@ class FonteForcaBle implements FonteForca {
     }
     _ultimoEstado = estado;
     _estados.add(estado);
+    if (_adquirindo && !estado.aquisicaoEmAndamento) {
+      _adquirindo = false;
+      _paradaDoEquipamento = _encerrarParadaDoEquipamento();
+    }
+  }
+
+  /// Entrega os pacotes que ainda estão na fila e só então encerra o fluxo de
+  /// amostras com erro, para a medição terminar interrompida.
+  Future<void> _encerrarParadaDoEquipamento() async {
+    try {
+      await _aguardarSilencio();
+    } on TimeoutException {
+      // Sem silêncio, a medição também termina: o bit já está desligado.
+    }
+    _paradaDoEquipamento = null;
+    if (!_amostras.isClosed) {
+      _amostras.addError(StateError('O equipamento parou a medição sozinho.'));
+    }
   }
 }
