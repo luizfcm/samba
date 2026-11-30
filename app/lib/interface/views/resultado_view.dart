@@ -1,14 +1,9 @@
-import 'dart:io';
-import 'dart:isolate';
-
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
-// Descomente após rodar: flutter pub add path_provider share_plus
-// import 'package:path_provider/path_provider.dart';
-// import 'package:share_plus/share_plus.dart';
-
-import '../../funcionalidades/medicao/aplicacao/csv_sessao.dart';
+import '../../funcionalidades/medicao/aplicacao/arquivo_csv_sessao.dart';
 import '../../funcionalidades/medicao/aplicacao/curva_reduzida.dart';
 import '../../funcionalidades/medicao/aplicacao/frequencia_media.dart';
 import '../../funcionalidades/medicao/aplicacao/resumo_sessao.dart';
@@ -81,25 +76,14 @@ class _ResultadoViewState extends State<ResultadoView> {
 
     setState(() => _exportando = true);
     try {
-      final csv = await Isolate.run(() => gerarCsvSessao(sessao));
-
-      final pasta = Directory.systemTemp;
-      // Se usar path_provider, prefira: final pasta = await getTemporaryDirectory();
-      final timestamp = sessao.inicio.toIso8601String().replaceAll(':', '-');
-      final arquivo = File(
-        '${pasta.path}/samba_${sessao.exercicio.name}_$timestamp.csv',
+      final caminho = await gravarCsvSessao(
+        sessao,
+        await getTemporaryDirectory(),
       );
-      await arquivo.writeAsString(csv);
-
-      // Para compartilhar o arquivo nativamente, adicione share_plus no pubspec.yaml:
-      // await Share.shareXFiles([XFile(arquivo.path)], text: 'Dados brutos - SAMBA');
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Arquivo CSV gerado (${sessao.quantidadeAmostras} amostras).',
-          ),
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(caminho, mimeType: 'text/csv')],
+          text: 'Dados brutos - SAMBA',
         ),
       );
     } catch (_) {
