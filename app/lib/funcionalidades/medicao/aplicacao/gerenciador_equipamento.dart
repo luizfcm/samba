@@ -6,6 +6,7 @@ import '../../../nucleo/aquisicao/fonte_forca.dart';
 import '../../../nucleo/aquisicao/fonte_forca_ble.dart';
 import '../../../nucleo/aquisicao/fonte_forca_simulada.dart';
 import '../../../nucleo/ble/conexao_equipamento.dart';
+import '../../../nucleo/ble/estado_bateria.dart';
 import '../../../nucleo/ble/estado_equipamento.dart';
 import '../dominio/exercicio.dart';
 import 'serie_simulada.dart';
@@ -18,7 +19,8 @@ enum ModoAquisicao { bluetooth, simulado }
 enum EstadoConexao { desconectado, procurando, conectando, conectado }
 
 /// Conexão com o equipamento e criação da fonte de cada medição. Notifica as
-/// mudanças de [estado], de [modo] e de [ultimoEstado]; só ele fecha a conexão.
+/// mudanças de [estado], de [modo], de [ultimoEstado] e de [bateria]; só ele
+/// fecha a conexão.
 class GerenciadorEquipamento extends ChangeNotifier {
   GerenciadorEquipamento({
     required this._conector,
@@ -33,7 +35,9 @@ class GerenciadorEquipamento extends ChangeNotifier {
   ConexaoEquipamento? _conexao;
   FonteForcaBle? _fonte;
   StreamSubscription<EstadoEquipamento>? _assinaturaEstados;
+  StreamSubscription<Uint8List>? _assinaturaBaterias;
   EstadoEquipamento? _ultimoEstado;
+  EstadoBateria? _bateria;
   bool _encerrado = false;
 
   /// Pode ser trocado a qualquer momento; vale para a próxima [criarFonte].
@@ -49,6 +53,11 @@ class GerenciadorEquipamento extends ChangeNotifier {
 
   /// Lido ao conectar e atualizado a cada notificação; nulo sem conexão.
   EstadoEquipamento? get ultimoEstado => _ultimoEstado;
+
+  /// Lida ao conectar e atualizada a cada notificação; nula sem conexão ou se o
+  /// firmware não oferece a medição de bateria.
+  EstadoBateria? get bateria => _bateria;
+
   int get pacotesInvalidos => _fonte?.pacotesInvalidos ?? 0;
 
   set modo(ModoAquisicao modo) {
@@ -81,15 +90,18 @@ class GerenciadorEquipamento extends ChangeNotifier {
     try {
       conexao = await _conector.conectar(equipamento);
       final estado = EstadoEquipamento.decodificar(await conexao.lerEstado());
+      final bateria = await _lerBateria(conexao);
       final fonte = FonteForcaBle(conexao: conexao);
       _conexao = conexao;
       _fonte = fonte;
       _equipamento = equipamento;
       _ultimoEstado = estado;
+      _bateria = bateria;
       _assinaturaEstados = fonte.estados.listen((estado) {
         _ultimoEstado = estado;
         _notificar();
       });
+      _assinaturaBaterias = conexao.baterias.listen(_receberBateria);
       final aberta = conexao;
       unawaited(aberta.encerrada.then((_) => _aoEncerrar(aberta)));
       _alterarEstado(EstadoConexao.conectado);
@@ -165,6 +177,29 @@ class GerenciadorEquipamento extends ChangeNotifier {
     }
   }
 
+  /// A bateria é informação extra: sem a característica, com erro de leitura ou
+  /// com um pacote inválido a conexão continua e o nível fica desconhecido.
+  Future<EstadoBateria?> _lerBateria(ConexaoEquipamento conexao) async {
+    try {
+      final dados = await conexao.lerBateria();
+      return dados == null ? null : EstadoBateria.decodificar(dados);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pacote inválido é descartado e a última leitura boa é mantida.
+  void _receberBateria(Uint8List dados) {
+    final EstadoBateria bateria;
+    try {
+      bateria = EstadoBateria.decodificar(dados);
+    } on FormatException {
+      return;
+    }
+    _bateria = bateria;
+    _notificar();
+  }
+
   void _aoEncerrar(ConexaoEquipamento conexao) {
     if (!identical(_conexao, conexao)) return;
     _limpar();
@@ -174,6 +209,9 @@ class GerenciadorEquipamento extends ChangeNotifier {
   void _limpar() {
     _assinaturaEstados?.cancel().ignore();
     _assinaturaEstados = null;
+    _assinaturaBaterias?.cancel().ignore();
+    _assinaturaBaterias = null;
+    _bateria = null;
     _conexao = null;
     _fonte = null;
     _equipamento = null;

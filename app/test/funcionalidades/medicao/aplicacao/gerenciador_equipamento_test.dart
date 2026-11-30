@@ -37,10 +37,16 @@ class ConexaoFalsa implements ConexaoEquipamento {
   Stream<Uint8List> get estados => _estados.stream;
 
   @override
+  Stream<Uint8List> get baterias => Stream<Uint8List>.empty();
+
+  @override
   Future<void> get encerrada => _fim.future;
 
   @override
   Future<Uint8List> lerEstado() async => estadoAtual;
+
+  @override
+  Future<Uint8List?> lerBateria() async => null;
 
   @override
   Future<void> escreverControle(Uint8List comando) async {

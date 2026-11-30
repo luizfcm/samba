@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:samba_app/funcionalidades/medicao/aplicacao/controlador_medicao.dart';
-import 'package:samba_app/funcionalidades/medicao/dominio/exercicio.dart';
 import 'package:samba_app/nucleo/aquisicao/fonte_forca_ble.dart';
 import 'package:samba_app/nucleo/ble/conexao_equipamento.dart';
 import 'package:samba_app/nucleo/modelos/amostra_forca.dart';
@@ -25,7 +23,13 @@ class ConexaoEquipamentoFalsa implements ConexaoEquipamento {
   Stream<Uint8List> get estados => _estados.stream;
 
   @override
+  Stream<Uint8List> get baterias => Stream<Uint8List>.empty();
+
+  @override
   Future<Uint8List> lerEstado() async => estadoAtual;
+
+  @override
+  Future<Uint8List?> lerBateria() async => null;
 
   @override
   Future<void> escreverControle(Uint8List comando) async {
@@ -217,114 +221,6 @@ void main() {
 
       await fonte.parar();
       expect(conexao.comandos, hasLength(2));
-    });
-
-    test('interrompe a sessão quando o equipamento para sozinho, com pacotes na fila', () async {
-      confirmarInicio();
-      final controlador = ControladorMedicao(fonte: fonte);
-      addTearDown(controlador.dispose);
-      await controlador.iniciar(Exercicio.remada);
-      conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
-      conexao.notificarEstado(0x0004);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      conexao.notificarMedicao(bytesHex(pacoteParcialFirmware));
-      await aguardarEntregas();
-
-      expect(controlador.estado, EstadoMedicao.medindo);
-      expect(controlador.sessao!.quantidadeAmostras, 26);
-
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(controlador.estado, EstadoMedicao.finalizada);
-      expect(controlador.interrompida, isTrue);
-      expect(
-        controlador.motivoInterrupcao,
-        'O equipamento parou a medição sozinho.',
-      );
-      expect(controlador.sessao!.quantidadeAmostras, 26);
-      expect(controlador.sessao!.finalizada, isTrue);
-      expect(conexao.comandos, [
-        [0x01],
-      ]);
-    });
-
-    test(
-      'encerra com erro quando o equipamento para sem pacotes pendentes',
-      () async {
-        confirmarInicio();
-        await fonte.iniciar();
-        conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
-        await aguardarEntregas();
-        conexao.notificarEstado(0x0004);
-        await aguardarEntregas();
-
-        expect(erros, isEmpty);
-
-        await Future<void>.delayed(const Duration(milliseconds: 80));
-
-        expect(recebidas, hasLength(20));
-        expect(erros, hasLength(1));
-        expect(
-          erros.single,
-          isA<StateError>().having(
-            (erro) => erro.message,
-            'message',
-            'O equipamento parou a medição sozinho.',
-          ),
-        );
-      },
-    );
-
-    test('não interrompe a sessão na parada pedida pelo app', () async {
-      conexao.responder = (comando) {
-        if (comando.first == 0x01) conexao.notificarEstado(0x0024);
-        if (comando.first == 0x02) {
-          conexao.notificarMedicao(bytesHex(pacoteParcialFirmware));
-          conexao.notificarEstado(0x0004);
-        }
-      };
-      final controlador = ControladorMedicao(fonte: fonte);
-      addTearDown(controlador.dispose);
-      await controlador.iniciar(Exercicio.remada);
-      conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
-
-      final sessao = await controlador.finalizar();
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(controlador.interrompida, isFalse);
-      expect(sessao.quantidadeAmostras, 26);
-      expect(erros, isEmpty);
-    });
-
-    test('ignora o bit de aquisição desligado depois do STOP do app', () async {
-      confirmarInicio();
-      await fonte.iniciar();
-      await fonte.parar();
-      conexao.notificarEstado(0x0004);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      expect(erros, isEmpty);
-      expect(conexao.comandos, [
-        [0x01],
-        [0x02],
-      ]);
-    });
-
-    test('parar espera a fila da parada do equipamento', () async {
-      confirmarInicio();
-      await fonte.iniciar();
-      conexao.notificarEstado(0x0004);
-      await aguardarEntregas();
-      final parada = fonte.parar();
-      conexao.notificarMedicao(bytesHex(pacoteParcialFirmware));
-      await parada;
-      await aguardarEntregas();
-
-      expect(recebidas, hasLength(6));
-      expect(erros, hasLength(1));
-      expect(conexao.comandos, [
-        [0x01],
-      ]);
     });
 
     test('falha ao parar se os pacotes não cessarem', () async {

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:samba_app/funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import 'package:samba_app/interface/core/widgets/status_conexao.dart';
 
+import '../../../nucleo/ble/pacotes_bateria.dart';
 import '../../equipamento_falso.dart';
 
 Future<void> abrirPainel(
@@ -74,6 +75,57 @@ void main() {
       expect(find.text('Desconectar'), findsOneWidget);
       // O equipamento do teste está sem calibração com massas.
       expect(find.textContaining('Calibração de fábrica'), findsOneWidget);
+    });
+
+    testWidgets('mostra a carga da bateria lida do equipamento', (
+      tester,
+    ) async {
+      final conector = ConectorFalso(bateria: pacoteBateria(cargaPct: 62));
+      final gerenciador = GerenciadorEquipamento(conector: conector);
+      addTearDown(gerenciador.dispose);
+      await abrirPainel(tester, gerenciador);
+      await tester.tap(find.text('Procurar equipamento'));
+      await avancar(tester);
+      await tester.tap(find.textContaining('-55 dBm'));
+      await avancar(tester);
+
+      expect(find.text('62%'), findsOneWidget);
+
+      conector.conexoes.single.notificarBateria(pacoteBateria(cargaPct: 18));
+      await avancar(tester);
+
+      expect(find.text('18%'), findsOneWidget);
+      expect(find.text('62%'), findsNothing);
+    });
+
+    testWidgets('sem leitura de bateria não mostra percentual', (tester) async {
+      await abrirPainel(tester, gerenciador);
+      await tester.tap(find.text('Procurar equipamento'));
+      await avancar(tester);
+      await tester.tap(find.textContaining('-55 dBm'));
+      await avancar(tester);
+
+      expect(gerenciador.estado, EstadoConexao.conectado);
+      expect(find.textContaining('%'), findsNothing);
+    });
+
+    testWidgets('placa no USB, sem bateria, não mostra percentual', (
+      tester,
+    ) async {
+      final gerenciador = GerenciadorEquipamento(
+        conector: ConectorFalso(
+          bateria: pacoteBateria(flags: bitInaOk | bitSemBateria, cargaPct: 50),
+        ),
+      );
+      addTearDown(gerenciador.dispose);
+      await abrirPainel(tester, gerenciador);
+      await tester.tap(find.text('Procurar equipamento'));
+      await avancar(tester);
+      await tester.tap(find.textContaining('-55 dBm'));
+      await avancar(tester);
+
+      expect(gerenciador.estado, EstadoConexao.conectado);
+      expect(find.textContaining('%'), findsNothing);
     });
 
     testWidgets('tarar envia o comando de tara ao equipamento', (tester) async {

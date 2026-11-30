@@ -8,7 +8,7 @@ import 'package:samba_app/nucleo/ble/conexao_equipamento.dart';
 import '../nucleo/ble/pacotes_firmware.dart';
 
 /// Equipamento, conexão e conector de mentira para os testes das telas:
-/// respondem como o firmware (START, STOP e tara) sem Bluetooth.
+/// respondem como o firmware (START, STOP, tara e bateria) sem Bluetooth.
 class EquipamentoFalso implements EquipamentoEncontrado {
   @override
   String get nome => 'SAMBA';
@@ -26,9 +26,17 @@ class ConexaoFalsa implements ConexaoEquipamento {
 
   final _medicoes = StreamController<Uint8List>.broadcast();
   final _estados = StreamController<Uint8List>.broadcast();
+  final _baterias = StreamController<Uint8List>.broadcast();
   final _fim = Completer<void>();
   final comandos = <List<int>>[];
   Uint8List estadoAtual;
+
+  /// O que a característica Bateria devolve na leitura; nulo simula o
+  /// firmware que não a oferece.
+  Uint8List? bateriaAtual;
+
+  /// Erro lançado pela leitura da bateria, se houver.
+  Object? erroAoLerBateria;
 
   /// Falso para simular o equipamento que não confirma o início.
   bool responderAoStart;
@@ -40,10 +48,19 @@ class ConexaoFalsa implements ConexaoEquipamento {
   Stream<Uint8List> get estados => _estados.stream;
 
   @override
+  Stream<Uint8List> get baterias => _baterias.stream;
+
+  @override
   Future<void> get encerrada => _fim.future;
 
   @override
   Future<Uint8List> lerEstado() async => estadoAtual;
+
+  @override
+  Future<Uint8List?> lerBateria() async {
+    if (erroAoLerBateria case final erro?) throw erro;
+    return bateriaAtual;
+  }
 
   @override
   Future<void> escreverControle(Uint8List comando) async {
@@ -71,6 +88,11 @@ class ConexaoFalsa implements ConexaoEquipamento {
 
   void notificarMedicao(Uint8List pacote) => _medicoes.add(pacote);
 
+  void notificarBateria(Uint8List pacote) {
+    bateriaAtual = pacote;
+    _baterias.add(pacote);
+  }
+
   /// O equipamento some no meio da medição.
   Future<void> cair() async {
     _medicoes.addError(StateError('O equipamento desconectou.'));
@@ -81,15 +103,21 @@ class ConexaoFalsa implements ConexaoEquipamento {
     if (_fim.isCompleted) return;
     await _medicoes.close();
     await _estados.close();
+    await _baterias.close();
     _fim.complete();
   }
 }
 
 class ConectorFalso implements ConectorEquipamento {
-  ConectorFalso({this.status = 0x0004});
+  ConectorFalso({this.status = 0x0004, this.bateria, this.erroAoLerBateria});
 
   /// Status que o equipamento tem ao conectar; 0x0004 é "sem calibração".
   final int status;
+
+  /// Pacote de bateria que o equipamento tem ao conectar; nulo simula o
+  /// firmware sem a característica.
+  final Uint8List? bateria;
+  final Object? erroAoLerBateria;
   final conexoes = <ConexaoFalsa>[];
   bool responderAoStart = true;
   Object? erroAoProcurar;
@@ -108,6 +136,8 @@ class ConectorFalso implements ConectorEquipamento {
       status: status,
       responderAoStart: responderAoStart,
     );
+    conexao.bateriaAtual = bateria;
+    conexao.erroAoLerBateria = erroAoLerBateria;
     conexoes.add(conexao);
     return conexao;
   }

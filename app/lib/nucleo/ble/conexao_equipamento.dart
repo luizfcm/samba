@@ -8,10 +8,17 @@ abstract interface class ConexaoEquipamento {
   /// Cada evento é uma notificação da característica Estado.
   Stream<Uint8List> get estados;
 
+  /// Cada evento é uma notificação da característica Bateria. Fica vazio se o
+  /// equipamento não oferece a característica.
+  Stream<Uint8List> get baterias;
+
   /// Conclui quando a conexão termina, pelo equipamento ou por [desconectar].
   Future<void> get encerrada;
 
   Future<Uint8List> lerEstado();
+
+  /// Nulo se o equipamento não oferece a característica Bateria.
+  Future<Uint8List?> lerBateria();
 
   Future<void> escreverControle(Uint8List comando);
 

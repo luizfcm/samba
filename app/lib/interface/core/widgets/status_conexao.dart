@@ -9,8 +9,14 @@ import 'barra_bateria.dart';
 import 'samba_botao.dart';
 import 'samba_campo.dart';
 
-int? percentualBateria(GerenciadorEquipamento gerenciador) => null;
+/// Percentual de carga da bateria do equipamento, ou nulo quando não é
+/// conhecido (sem bateria, sem INA226, firmware sem a característica ou ainda
+/// sem leitura). A barra trata nulo como "desconhecido".
+int? percentualBateria(GerenciadorEquipamento gerenciador) =>
+    gerenciador.bateria?.cargaPercentual;
 
+/// O que as telas mostram sobre a conexão, calculado a partir do gerenciador
+/// para que a pílula, o cartão do teste e o painel digam a mesma coisa.
 class ResumoConexao {
   const ResumoConexao._({
     required this.texto,
@@ -48,11 +54,19 @@ class ResumoConexao {
   }
 
   final String texto;
+
+  /// As medições usam dados gerados, sem o equipamento.
   final bool simulado;
+
+  /// Equipamento Bluetooth conectado, no modo Bluetooth.
   final bool conectado;
+
+  /// Busca ou conexão em andamento.
   final bool ocupado;
+
   final int? bateriaPercentual;
 
+  /// Dá para iniciar uma medição agora.
   bool get pronto => simulado || conectado;
 
   int? get bateriaNivel {
@@ -157,6 +171,8 @@ class PilulaConexao extends StatelessWidget {
   }
 }
 
+/// Abre o painel de conexão com o equipamento: procurar, conectar, tarar,
+/// desconectar e escolher os dados simulados.
 Future<void> mostrarPainelConexao(
   BuildContext context, {
   required GerenciadorEquipamento gerenciador,
@@ -184,6 +200,8 @@ class _PainelConexao extends StatefulWidget {
 class _PainelConexaoState extends State<_PainelConexao> {
   String? _erro;
 
+  /// Já houve uma busca neste painel, para dizer "nenhum encontrado" em vez
+  /// de repetir a instrução inicial.
   bool _buscou = false;
   bool _tarando = false;
 
