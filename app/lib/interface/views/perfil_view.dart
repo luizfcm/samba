@@ -4,29 +4,52 @@ import '../core/app_colors.dart';
 import '../core/widgets/samba_cartao.dart';
 import '../core/widgets/samba_pagina.dart';
 
-class PerfilView extends StatelessWidget {
+class PerfilView extends StatefulWidget {
   const PerfilView({
     super.key,
     this.nome = 'Atleta SAMBA',
-    this.email = 'atleta@exemplo.com',
-    this.alturaCm = 178,
-    this.pesoKg = 75,
+    required this.email,
+    required this.aoSair,
+    this.alturaCm,
+    this.pesoKg,
   });
 
   final String nome;
   final String email;
-  final double alturaCm;
-  final double pesoKg;
+  final double? alturaCm;
+  final double? pesoKg;
+  final Future<void> Function() aoSair;
 
-  String _numero(double valor) {
+  @override
+  State<PerfilView> createState() => _PerfilViewState();
+}
+
+class _PerfilViewState extends State<PerfilView> {
+  bool _saindo = false;
+
+  String _medida(double? valor, String unidade) {
+    if (valor == null) return 'Não informada';
     final texto = valor == valor.roundToDouble()
         ? valor.round().toString()
         : valor.toStringAsFixed(1).replaceAll('.', ',');
-    return texto;
+    return '$texto $unidade';
   }
 
-  void _sair(BuildContext context) {
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+  Future<void> _sair() async {
+    if (_saindo) return;
+    setState(() => _saindo = true);
+    try {
+      await widget.aoSair();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível sair. Tente novamente.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saindo = false);
+    }
   }
 
   @override
@@ -45,7 +68,7 @@ class PerfilView extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            nome,
+            widget.nome,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.azulEscuro,
@@ -54,13 +77,13 @@ class PerfilView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
-          _CampoPerfil(rotulo: 'E-mail', valor: email),
+          _CampoPerfil(rotulo: 'E-mail', valor: widget.email),
           const SizedBox(height: 12),
-          _CampoPerfil(rotulo: 'Altura', valor: '${_numero(alturaCm)} cm'),
+          _CampoPerfil(rotulo: 'Altura', valor: _medida(widget.alturaCm, 'cm')),
           const SizedBox(height: 12),
           _CampoPerfil(
             rotulo: 'Massa Corporal',
-            valor: '${_numero(pesoKg)} kg',
+            valor: _medida(widget.pesoKg, 'kg'),
           ),
           const Spacer(),
           SizedBox(
@@ -71,10 +94,13 @@ class PerfilView extends StatelessWidget {
                 side: const BorderSide(color: AppColors.erro, width: 1.5),
                 shape: const StadiumBorder(),
               ),
-              onPressed: () => _sair(context),
-              child: const Text(
-                'Sair da Conta',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              onPressed: _saindo ? null : _sair,
+              child: Text(
+                _saindo ? 'Saindo...' : 'Sair da Conta',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

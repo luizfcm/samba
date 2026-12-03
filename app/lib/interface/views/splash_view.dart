@@ -1,21 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 class SplashView extends StatefulWidget {
-  const SplashView({super.key});
+  const SplashView({super.key, required this.aoConcluir});
+
+  final VoidCallback aoConcluir;
 
   @override
   State<SplashView> createState() => _SplashViewState();
 }
 
 class _SplashViewState extends State<SplashView> {
+  late final Timer _temporizador;
+
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
-        Navigator.pushReplacementNamed(context, '/login');
-      }
-    });
+    _temporizador = Timer(
+      const Duration(seconds: 2),
+      () => widget.aoConcluir(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _temporizador.cancel();
+    super.dispose();
   }
 
   @override
