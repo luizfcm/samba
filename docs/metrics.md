@@ -45,19 +45,35 @@ Cada repetição vem de `detectarRepeticoes` com os valores padrão, e suas mét
 
 Todos os instantes são relativos à primeira amostra da série. Em empate no pico, vale o primeiro instante. O mapa de parâmetros não é usado.
 
+### RFD e força sustentada
+
+`ProcessadorIsometria({limiarInicioN = 10, janelasRfdUs = [50000, 100000, 200000], janelaRfdMaximaUs = 20000, janelaForcaSustentadaUs = 1000000, calculoRfdMaxima = CalculoRfd(MetodoRfd.minimosQuadrados, mediaMovelUs: 10000)})` acrescenta a cada repetição, sempre pelos timestamps:
+
+| Campo | Métrica | Unidade | Cálculo |
+|---|---|---|---|
+| `inicioContracaoS` | Início da contração | s | Última amostra antes do início detectado com força ≤ linha de base + `limiarInicioN`; a linha de base é a mediana da força desde o fim da repetição anterior (ou o início da série) até o início detectado |
+| `rfdJanelas` | RFD média | N/s | `(F(início + janela) − F(início)) / janela` para cada janela de `janelasRfdUs`; nula se a repetição terminar antes do fim da janela |
+| `rfdMaxima` | RFD máxima | N/s | Maior inclinação numa janela de `janelaRfdMaximaUs` que começa em `t`, para `t` de amostra em amostra do início da contração até o pico, com o cálculo de `calculoRfdMaxima` |
+| `rfdPercentualPorS` | RFD relativa | %Fmáx/s | Cada RFD dividida por `picoN`, vezes 100 |
+| `forcaSustentadaN` | Força sustentada | N | Maior média das amostras numa janela de `janelaForcaSustentadaUs` dentro da repetição |
+| `desvioForcaSustentadaN` | Variabilidade | N | Desvio padrão das amostras dessa janela |
+| `coeficienteVariacaoPercentual` | Coeficiente de variação | % | Desvio dessa janela dividido pela sua média, vezes 100 |
+
+`F(t)` entre amostras é interpolada linearmente pelo tempo. `CalculoRfd(metodo, {mediaMovelUs = 0})` define a inclinação da RFD máxima: com `MetodoRfd.pontas`, `(F(t + janela) − F(t)) / janela`; com `MetodoRfd.minimosQuadrados`, a reta de mínimos quadrados das amostras com timestamp entre `t` e `t + janela`, ou as pontas se houver menos de duas. Com `mediaMovelUs` positiva, cada força é antes trocada pela média das amostras a até `mediaMovelUs / 2` dela no tempo. O padrão, mínimos quadrados depois de uma média de 10 ms, reduz o viés para cima que o ruído causa na maior inclinação; as RFDs de `janelasRfdUs` usam sempre as pontas, que são a definição da RFD média na janela. A força sustentada, o desvio e o coeficiente são nulos quando a repetição dura menos que a janela; a RFD máxima é nula quando a janela não cabe entre o início da contração e o pico.
+
 ## Detecção de repetições
 
-`detectarRepeticoes(amostras, {fracaoInicio = 0.2, fracaoFim = 0.1, duracaoMinimaUs = 300000})` devolve uma lista não modificável de `Repeticao`, com `indiceInicio` e `indiceFim` (exclusivo) na lista de amostras.
+`detectarRepeticoes(amostras, {fracaoInicio = 0.2, fracaoFim = 0.1, duracaoMinimaUs = 300000, percentilLinhaBase = 0.1})` devolve uma lista não modificável de `Repeticao`, com `indiceInicio` e `indiceFim` (exclusivo) na lista de amostras.
 
-O pico é a maior força da série. Uma repetição começa na primeira amostra com força maior ou igual a `fracaoInicio × pico` e termina na primeira amostra seguinte com força menor que `fracaoFim × pico`, que fica fora do trecho. Se a série acabar durante uma contração, a repetição vai até a última amostra. Como os limiares dependem do pico de toda a série, um pico isolado alto eleva os limiares das demais repetições.
+O pico é a maior força da série, e a linha de base é o percentil `percentilLinhaBase` (padrão 0,1) da força da série inteira, que representa o repouso mesmo com descansos curtos, enquanto ele ocupar mais que essa fração da série. Os limiares são `linha de base + fração × (pico − linha de base)`: uma repetição começa na primeira amostra com força maior ou igual ao limiar de `fracaoInicio` e termina na primeira amostra seguinte com força menor que o limiar de `fracaoFim`, que fica fora do trecho. Assim, uma pré-carga no repouso não faz as repetições se juntarem. Se a série acabar durante uma contração, a repetição vai até a última amostra. Como os limiares dependem do pico de toda a série, um pico isolado alto eleva os limiares das demais repetições.
 
-São descartados os trechos com menos de duas amostras ou com duração menor que `duracaoMinimaUs`, medida do timestamp da primeira à última amostra do trecho. Lista vazia ou pico menor ou igual a zero devolve lista vazia.
+São descartados os trechos com menos de duas amostras ou com duração menor que `duracaoMinimaUs`, medida do timestamp da primeira à última amostra do trecho. Lista vazia, pico menor ou igual a zero ou pico igual à linha de base devolve lista vazia.
 
 ## Salto
 
-`ProcessadorSalto({duracaoRepousoInicialUs = 1000000, fracaoVoo = 0.1, duracaoMinimaVooUs = 100000, fracaoRepouso = 0.05, duracaoMinimaRepousoUs = 100000})` retorna `ResultadoSalto`, com g = 9,81 m/s². O mapa de parâmetros não é usado.
+`ProcessadorSalto({duracaoRepousoInicialUs = 1000000, forcaMinimaRepousoN = 200, fracaoVoo = 0.1, duracaoMinimaVooUs = 100000, duracaoMaximaVooUs = 1000000, fracaoRepouso = 0.05, duracaoMinimaRepousoUs = 100000, desviosInicioMovimento = 5, antecedenciaIntegracaoUs = 30000})` retorna `ResultadoSalto`, com g = 9,81 m/s². O mapa de parâmetros não é usado.
 
-A massa é a média da força nas amostras do primeiro `duracaoRepousoInicialUs`, dividida por g; o peso é `massa × g`. Um voo é um trecho com força menor que `fracaoVoo × peso` que dura pelo menos `duracaoMinimaVooUs`: a decolagem é a primeira amostra do trecho e a aterrissagem, a primeira amostra depois dele. O início do salto é a última amostra do último trecho antes da decolagem em que a força fica dentro de `peso ± fracaoRepouso × peso` por pelo menos `duracaoMinimaRepousoUs`. A busca não passa da aterrissagem do salto anterior; sem esse repouso, o salto é ignorado.
+A massa é a média da força, dividida por g, na primeira janela de `duracaoRepousoInicialUs` em que a média passa de `forcaMinimaRepousoN` e o desvio padrão fica abaixo de 2% da média; o mínimo evita confundir a plataforma vazia com a pessoa parada. O peso é `massa × g`, e a busca de saltos começa no fim dessa janela. Um voo é um trecho com força menor que `fracaoVoo × peso` que dura de `duracaoMinimaVooUs` a `duracaoMaximaVooUs`; trechos mais longos são a pessoa fora da plataforma e são ignorados. A decolagem é a primeira amostra do trecho e a aterrissagem, a primeira amostra depois dele. O repouso antes do salto é o último trecho antes da decolagem em que a força fica dentro de `peso ± fracaoRepouso × peso` por pelo menos `duracaoMinimaRepousoUs`; sem ele, o salto é ignorado. O início do movimento segue Owen et al. (2014): voltando do fim desse repouso, é a amostra seguinte à última com `|F − peso| ≤ desviosInicioMovimento × σ`, em que σ é o desvio padrão da janela que estimou a massa; se nenhuma amostra do repouso ficar nessa faixa, é o início do repouso. O início do salto, onde começa a integração, é a primeira amostra a até `antecedenciaIntegracaoUs` antes do início do movimento. A busca não passa do fim da janela da massa nem da aterrissagem do salto anterior.
 
 Do início até a última amostra antes da decolagem, cada `PontoSalto` traz:
 
@@ -77,12 +93,25 @@ P = F · v
 | `potenciaMaximaW` | Potência máxima | W | Maior `P` do início à decolagem |
 | `forcaMaximaN` | Força máxima | N | Maior força do início à decolagem |
 
-`ResultadoSalto` traz `massaKg`, a lista não modificável de saltos, `alturaMediaM` (média de `alturaVooM`) e `melhorSalto` (maior `alturaVooM`, o primeiro em empate); os dois são nulos sem saltos.
+As fases são separadas pela velocidade. A frenagem (excêntrica) vai do instante de velocidade mínima até a primeira amostra seguinte com `v ≥ 0`, o ponto mais baixo; a propulsão (concêntrica) vai do ponto mais baixo até a última amostra antes da decolagem. Sem velocidade negativa que volte a zero antes da decolagem, as métricas da frenagem são nulas e a propulsão começa no início do salto. Integrais pela regra do trapézio com os intervalos medidos:
+
+| Campo | Métrica | Unidade | Cálculo |
+|---|---|---|---|
+| `velocidadeMinimaMs` | Velocidade mínima | m/s | Menor `v` do salto |
+| `tempoFrenagemS` | Tempo de frenagem | s | Duração da frenagem |
+| `impulsoExcentricoNs` | Impulso excêntrico | N·s | `∫ (F − m·g) dt` na frenagem |
+| `rfdFrenagemNPorS` | RFD da frenagem | N/s | `(F no fim − F no início) / tempoFrenagemS` |
+| `impulsoConcentricoNs` | Impulso concêntrico | N·s | `∫ (F − m·g) dt` na propulsão |
+| `forcaMaximaConcentricaN` | Força máxima concêntrica | N | Maior força na propulsão |
+| `potenciaMediaConcentricaW` | Potência média concêntrica | W | `∫ P dt` na propulsão dividida pela sua duração; nula se a propulsão tiver uma amostra só |
+
+`ResultadoSalto` traz `massaKg`, a lista não modificável de saltos, `alturaMediaM` (média de `alturaVooM`) e `melhorSalto` (maior `alturaVooM`, o primeiro em empate); os dois são nulos sem saltos. `indiceFadigaPercentual` é `100 × (1 − soma das alturas / (melhor altura × número de saltos))`, com as alturas pelo voo, e é nulo com menos de dois saltos.
 
 ## Validação
 
 - `calcularMetricasForca` exige pelo menos duas amostras.
 - `calcularMetricasForca`, `detectarRepeticoes` e `ProcessadorSalto` exigem timestamps estritamente crescentes.
-- `detectarRepeticoes` exige frações em (0, 1] e `fracaoFim` menor que `fracaoInicio`.
-- `ProcessadorSalto` exige uma série com pelo menos `duracaoRepousoInicialUs`, cujo trecho inicial tenha média positiva e desvio padrão de no máximo 2% da média.
-- Entradas inválidas produzem `ArgumentError`; `ProcessadorIsometria` repassa esses erros sem alteração.
+- `detectarRepeticoes` exige frações em (0, 1], `fracaoFim` menor que `fracaoInicio` e `percentilLinhaBase` em [0, 1).
+- `ProcessadorIsometria` exige `limiarInicioN` maior ou igual a zero e janelas positivas.
+- Entradas inválidas produzem `ArgumentError`; `ProcessadorIsometria` repassa os erros de timestamps sem alteração.
+- Dados insuficientes não são erro. Com menos de duas amostras, `ProcessadorIsometria` devolve `metricas` e `instantePicoS` nulos e nenhuma repetição. Sem uma janela de repouso que atenda às condições da massa, inclusive numa série mais curta que `duracaoRepousoInicialUs`, `ProcessadorSalto` devolve `massaKg` nula e nenhum salto. `resumirSessao` transforma esses casos em `ResumoNaoProcessado`, com o motivo para o usuário.

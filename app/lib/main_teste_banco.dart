@@ -20,8 +20,6 @@ Future<void> main() async {
     throw StateError('Configuração do Supabase ausente.');
   }
 
-  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
-
   debugPrint('TESTE: iniciando Supabase');
 
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);

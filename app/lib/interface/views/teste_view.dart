@@ -1,196 +1,110 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import '../../funcionalidades/medicao/dominio/exercicio.dart';
 import '../core/app_colors.dart';
+import '../core/widgets/avisos_equipamento.dart';
+import '../core/widgets/barra_bateria.dart';
+import '../core/widgets/samba_botao.dart';
+import '../core/widgets/samba_campo.dart';
+import '../core/widgets/samba_cartao.dart';
+import '../core/widgets/samba_pagina.dart';
+import '../core/widgets/status_conexao.dart';
 
 class TesteView extends StatefulWidget {
-  const TesteView({super.key});
+  const TesteView({super.key, required this.gerenciador});
+
+  final GerenciadorEquipamento gerenciador;
 
   @override
   State<TesteView> createState() => _TesteViewState();
 }
 
 class _TesteViewState extends State<TesteView> {
-  String tipoExercicio = 'Isometria';
-  bool bluetoothConectado = false; // Estado do botão Bluetooth
+  String tipoExercicio = 'Remada';
+  bool _tentouIniciar = false;
+
+  GerenciadorEquipamento get _gerenciador => widget.gerenciador;
+
+  Exercicio get _exercicio => switch (tipoExercicio) {
+    'Salto Vertical' => Exercicio.salto,
+    'Extensora' => Exercicio.extensora,
+    'Levantamento Terra' => Exercicio.terra,
+    _ => Exercicio.remada,
+  };
+
+  void _iniciar() {
+    if (!ResumoConexao.de(_gerenciador).pronto) {
+      setState(() => _tentouIniciar = true);
+      mostrarPainelConexao(context, gerenciador: _gerenciador);
+      return;
+    }
+    Navigator.pushNamed(context, '/medicao', arguments: _exercicio);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: AppColors.azulEscuro,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              _buildTopo(context),
-              Expanded(child: _folhaBranca(context)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopo(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.branco),
-            onPressed: () => Navigator.pop(context),
-          ),
-          const Expanded(
-            child: Text(
-              'Novo Teste',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w500,
-                color: AppColors.branco,
-              ),
-            ),
-          ),
-          const SizedBox(width: 48),
-        ],
-      ),
-    );
-  }
-
-  Widget _folhaBranca(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.branco,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        28,
-        24,
-        24 + MediaQuery.of(context).padding.bottom,
-      ),
+    return SambaPagina(
+      rolavel: false,
+      cabecalho: const SambaTopo(titulo: 'Novo Teste'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Botão Interativo de Conexão Bluetooth
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            child: Material(
-              color: bluetoothConectado
-                  ? AppColors.azulEscuro
-                  : AppColors.cinzaClaro,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    bluetoothConectado = !bluetoothConectado;
-                  });
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.azulEscuro, width: 1.5),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _CartaoConexao(
+                    gerenciador: _gerenciador,
+                    onTap: () => mostrarPainelConexao(
+                      context,
+                      gerenciador: _gerenciador,
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: bluetoothConectado
-                            ? AppColors.verdeLimao
-                            : AppColors.cinza,
-                        child: Icon(
-                          bluetoothConectado
-                              ? Icons.bluetooth_connected
-                              : Icons.bluetooth_disabled,
-                          color: bluetoothConectado
-                              ? AppColors.azulEscuro
-                              : AppColors.branco,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Status do Dispositivo',
-                              style: TextStyle(
-                                color: bluetoothConectado
-                                    ? AppColors.cinzaClaro
-                                    : AppColors.cinza,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              bluetoothConectado
-                                  ? 'Bluetooth Conectado'
-                                  : 'Toque para conectar',
-                              style: TextStyle(
-                                color: bluetoothConectado
-                                    ? AppColors.branco
-                                    : AppColors.azulEscuro,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        bluetoothConectado
-                            ? Icons.check_circle
-                            : Icons.power_settings_new,
-                        color: bluetoothConectado
-                            ? AppColors.verdeLimao
-                            : AppColors.cinza,
-                      ),
-                    ],
+                  ListenableBuilder(
+                    listenable: _gerenciador,
+                    builder: (context, _) => AvisosEquipamento(
+                      estado: ResumoConexao.de(_gerenciador).conectado
+                          ? _gerenciador.ultimoEstado
+                          : null,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Selecione a Modalidade',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.azulEscuro,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _opcaoModalidade('Remada'),
+                  const SizedBox(height: 10),
+                  _opcaoModalidade('Extensora'),
+                  const SizedBox(height: 10),
+                  _opcaoModalidade('Salto Vertical'),
+                  const SizedBox(height: 16),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 28),
-          const Text(
-            'Selecione a Modalidade',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.azulEscuro,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _opcaoModalidade('Isometria'),
-          const SizedBox(height: 10),
-          _opcaoModalidade('Salto Vertical'),
-          const Spacer(),
-          SizedBox(
-            height: 56,
-            child: ElevatedButton(
-              onPressed: () => Navigator.pushNamed(
-                context,
-                '/medicao',
-                arguments: tipoExercicio == 'Salto Vertical'
-                    ? Exercicio.salto
-                    : Exercicio.remada,
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.verdeLimao,
-                foregroundColor: AppColors.azulEscuro,
-                elevation: 0,
-                shape: const StadiumBorder(),
-              ),
-              child: const Text(
-                'INICIAR MEDIÇÃO',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
+          ListenableBuilder(
+            listenable: _gerenciador,
+            builder: (context, _) {
+              final bloqueado =
+                  _tentouIniciar && !ResumoConexao.de(_gerenciador).pronto;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (bloqueado)
+                    const SambaErro('Conecte o equipamento para iniciar'),
+                  const SizedBox(height: 10),
+                  SambaBotao(rotulo: 'Iniciar Medição', onPressed: _iniciar),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -227,6 +141,95 @@ class _TesteViewState extends State<TesteView> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CartaoConexao extends StatelessWidget {
+  const _CartaoConexao({required this.gerenciador, required this.onTap});
+
+  final GerenciadorEquipamento gerenciador;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: gerenciador,
+      builder: (context, _) {
+        final resumo = ResumoConexao.de(gerenciador);
+        final pronto = resumo.pronto;
+
+        final String subtitulo;
+        if (resumo.conectado || resumo.simulado || resumo.ocupado) {
+          subtitulo = resumo.texto;
+        } else {
+          subtitulo = 'Toque para conectar';
+        }
+
+        final IconData icone;
+        if (resumo.simulado) {
+          icone = Icons.science_outlined;
+        } else if (resumo.conectado) {
+          icone = Icons.bluetooth_connected;
+        } else {
+          icone = Icons.bluetooth_disabled;
+        }
+
+        return SambaCartao(
+          cor: pronto ? AppColors.azulEscuro : AppColors.cinzaClaro,
+          onTap: onTap,
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: pronto
+                    ? AppColors.verdeLimao
+                    : AppColors.cinza,
+                child: resumo.ocupado
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: AppColors.branco,
+                        ),
+                      )
+                    : Icon(
+                        icone,
+                        color: pronto ? AppColors.azulEscuro : AppColors.branco,
+                      ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Status do Dispositivo',
+                      style: TextStyle(
+                        color: pronto ? AppColors.cinzaClaro : AppColors.cinza,
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      subtitulo,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: pronto ? AppColors.branco : AppColors.azulEscuro,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (resumo.conectado)
+                BarraBateria(nivel: resumo.bateriaNivel)
+              else if (!resumo.simulado)
+                const Icon(Icons.power_settings_new, color: AppColors.cinza),
+            ],
+          ),
+        );
+      },
     );
   }
 }

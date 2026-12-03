@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samba_app/nucleo/ble/pacote_medicao.dart';
 
+import 'pacotes_firmware.dart';
+
 // Versão 2, status 0xABCD, sequência 0x12345678 e timestamp 4.295.967.296 us
 // (maior que uint32).
 List<int> cabecalho(int quantidade) => [
@@ -30,6 +32,95 @@ Uint8List pacoteConhecido() => Uint8List.fromList([
 
 void main() {
   group('PacoteMedicao.decodificar', () {
+    test('decodifica um pacote completo gerado pelo firmware', () {
+      final pacote = bytesHex(pacoteCompletoFirmware);
+      final amostras = PacoteMedicao.decodificar(pacote);
+
+      expect(pacote, hasLength(136));
+      expect(amostras.map((amostra) => amostra.sequencia), [
+        for (var indice = 0; indice < 20; indice++) indice,
+      ]);
+      // Deltas alternando 858, 858 e 859 µs a partir de t0 = 0.
+      expect(amostras.map((amostra) => amostra.timestampUs), [
+        0,
+        858,
+        1716,
+        2575,
+        3433,
+        4291,
+        5150,
+        6008,
+        6866,
+        7725,
+        8583,
+        9441,
+        10300,
+        11158,
+        12016,
+        12875,
+        13733,
+        14591,
+        15450,
+        16308,
+      ]);
+      expect(amostras.map((amostra) => amostra.forcaN), [
+        0.12,
+        -0.095,
+        0.31,
+        0.044,
+        -0.21,
+        0.087,
+        0.015,
+        -0.06,
+        0.24,
+        -0.13,
+        0.005,
+        0.19,
+        -0.075,
+        0.033,
+        -0.28,
+        0.15,
+        0.062,
+        -0.018,
+        0.27,
+        -0.04,
+      ]);
+      expect(amostras.map((amostra) => amostra.status), everyElement(0x0024));
+    });
+
+    test('decodifica o pacote parcial do fim da aquisição', () {
+      final pacote = bytesHex(pacoteParcialFirmware);
+      final amostras = PacoteMedicao.decodificar(pacote);
+
+      expect(pacote, hasLength(52));
+      expect(amostras.map((amostra) => amostra.sequencia), [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+      ]);
+      // Continua o pacote completo: 16 308 + 858 = 17 166 µs.
+      expect(amostras.map((amostra) => amostra.timestampUs), [
+        17166,
+        18024,
+        18883,
+        19741,
+        20599,
+        21458,
+      ]);
+      expect(amostras.map((amostra) => amostra.forcaN), [
+        52.31,
+        53.022,
+        53.89,
+        54.701,
+        55.498,
+        56.21,
+      ]);
+      expect(amostras.map((amostra) => amostra.status), everyElement(0x0024));
+    });
+
     test('decodifica pacote conhecido com três amostras', () {
       final amostras = PacoteMedicao.decodificar(pacoteConhecido());
 
