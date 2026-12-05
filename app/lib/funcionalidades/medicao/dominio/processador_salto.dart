@@ -34,6 +34,7 @@ class PontoSalto {
 class ResultadoSaltoIndividual {
   ResultadoSaltoIndividual({
     required this.massaKg,
+    required this.forcaConsistente,
     required this.inicioS,
     required this.decolagemS,
     required this.aterrissagemS,
@@ -53,6 +54,10 @@ class ResultadoSaltoIndividual {
 
   /// Do repouso logo antes deste salto; é a usada na integração.
   final double massaKg;
+
+  /// Falso quando a altura pela velocidade se afasta demais da altura pelo voo:
+  /// as métricas da força não são confiáveis, e as do tempo de voo não mudam.
+  final bool forcaConsistente;
   final double inicioS;
   final double decolagemS;
   final double aterrissagemS;
@@ -134,6 +139,7 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     this.duracaoConfirmacaoAterrissagemUs = 20000,
     this.desviosInicioMovimento = 5,
     this.antecedenciaIntegracaoUs = 30000,
+    this.diferencaMaximaAlturasPercentual = 15,
   });
 
   /// Duração das janelas estáveis que dão o peso: a do repouso antes de cada
@@ -157,6 +163,10 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   /// de desvios padrão da janela do peso (Owen et al., 2014).
   final double desviosInicioMovimento;
   final int antecedenciaIntegracaoUs;
+
+  /// Maior diferença entre a altura pela velocidade e a altura pelo voo, em
+  /// porcentagem da altura pelo voo, para a força do salto ser consistente.
+  final double diferencaMaximaAlturasPercentual;
 
   /// Sem um repouso estável na série, o resultado vem vazio. Cada salto usa o
   /// peso do último repouso estável antes dele; sem esse repouso, é ignorado.
@@ -495,15 +505,22 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
       );
     }
 
+    final tempoVooS =
+        (amostras[aterrissagem].timestampUs - amostras[decolagem].timestampUs) /
+        1e6;
+    final alturaVooM = _gravidadeMs2 * tempoVooS * tempoVooS / 8;
+    final alturaVelocidadeM = velocidadeMs * velocidadeMs / (2 * _gravidadeMs2);
+
     return ResultadoSaltoIndividual(
       massaKg: massaKg,
+      forcaConsistente:
+          velocidadeMs > 0 &&
+          (alturaVelocidadeM - alturaVooM).abs() <=
+              diferencaMaximaAlturasPercentual / 100 * alturaVooM,
       inicioS: segundos(inicio),
       decolagemS: segundos(decolagem),
       aterrissagemS: segundos(aterrissagem),
-      tempoVooS:
-          (amostras[aterrissagem].timestampUs -
-              amostras[decolagem].timestampUs) /
-          1e6,
+      tempoVooS: tempoVooS,
       velocidadeDecolagemMs: velocidadeMs,
       potenciaMaximaW: potenciaMaximaW,
       forcaMaximaN: forcaMaximaN,
