@@ -21,6 +21,7 @@ ResultadoSalto processar(List<double> forcasN) => const ProcessadorSalto()
 ResultadoSaltoIndividual saltoComVoo(double tempoVooS) =>
     ResultadoSaltoIndividual(
       massaKg: 75,
+      forcaConsistente: true,
       inicioS: 0,
       decolagemS: 0,
       aterrissagemS: tempoVooS,
@@ -233,6 +234,34 @@ void main() {
       expect(salto.aterrissagemS, 3.0);
       // Com 25 ms acima do limite, a aterrissagem confirmada é a de 2,7 s.
       expect(processar(longa).saltos.single.aterrissagemS, 2.7);
+    });
+
+    test('marca a força inconsistente quando as alturas não conferem', () {
+      final forcasN = gerarSerieSalto(saltos: 1, ruidoN: 0);
+      // 60 N a mais na propulsão, de 2,3 a 2,6 s: v sobe cerca de
+      // 60 × 0,3 / 75 = 0,24 m/s, e a altura pela velocidade, cerca de 26%.
+      for (var indice = 2300; indice < 2600; indice++) {
+        forcasN[indice] += 60;
+      }
+
+      final salto = processar(forcasN).saltos.single;
+      final tolerante = const ProcessadorSalto(
+        diferencaMaximaAlturasPercentual: 30,
+      ).processar(amostras: amostras(forcasN), parametros: {}).saltos.single;
+
+      expect(
+        processar(gerarSerieSalto(ruidoN: 0)).saltos,
+        everyElement(
+          isA<ResultadoSaltoIndividual>().having(
+            (salto) => salto.forcaConsistente,
+            'forcaConsistente',
+            isTrue,
+          ),
+        ),
+      );
+      expect(salto.forcaConsistente, isFalse);
+      expect(salto.alturaVooM, closeTo(alturaM, alturaM * 0.03));
+      expect(tolerante.forcaConsistente, isTrue);
     });
 
     test('ignora a pessoa fora da plataforma como voo', () {

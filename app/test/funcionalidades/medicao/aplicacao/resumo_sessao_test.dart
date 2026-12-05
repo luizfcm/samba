@@ -54,6 +54,21 @@ void main() {
       expect(salto.alturaMediaM, closeTo(alturaM, 1e-9));
       expect(salto.saltos, 10);
       expect(salto.massaKg, closeTo(75, 1e-9));
+      expect(salto.saltosComForcaInconsistente, 0);
+    });
+
+    test('conta os saltos com a força inconsistente', () {
+      final forcasN = gerarSerieSalto(saltos: 2, ruidoN: 0);
+      // 60 N a mais na propulsão do segundo salto, de 8,6 a 8,9 s.
+      for (var indice = 8600; indice < 8900; indice++) {
+        forcasN[indice] += 60;
+      }
+
+      final resumo =
+          resumirSessao(criarSessao(Exercicio.salto, forcasN)) as ResumoSalto;
+
+      expect(resumo.saltos, 2);
+      expect(resumo.saltosComForcaInconsistente, 1);
     });
 
     test('traz a rfd e a força sustentada da repetição de maior pico', () {

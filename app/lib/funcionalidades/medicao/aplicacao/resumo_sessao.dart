@@ -41,6 +41,7 @@ class ResumoSalto extends ResumoSessao {
     this.impulsoConcentricoNs,
     this.tempoFrenagemS,
     this.rfdFrenagemNPorS,
+    this.saltosComForcaInconsistente = 0,
   });
 
   /// Altura pelo tempo de voo; nula quando não há saltos.
@@ -55,6 +56,10 @@ class ResumoSalto extends ResumoSessao {
   final double? impulsoConcentricoNs;
   final double? tempoFrenagemS;
   final double? rfdFrenagemNPorS;
+
+  /// Saltos em que a força não confere com o tempo de voo; com algum, as
+  /// métricas da força pedem um aviso, e as alturas pelo voo continuam válidas.
+  final int saltosComForcaInconsistente;
 }
 
 class ResumoNaoProcessado extends ResumoSessao {
@@ -128,6 +133,9 @@ ResumoSessao _resumirSalto(List<AmostraForca> amostras) {
     impulsoConcentricoNs: melhor?.impulsoConcentricoNs,
     tempoFrenagemS: melhor?.tempoFrenagemS,
     rfdFrenagemNPorS: melhor?.rfdFrenagemNPorS,
+    saltosComForcaInconsistente: resultado.saltos
+        .where((salto) => !salto.forcaConsistente)
+        .length,
   );
 }
 
