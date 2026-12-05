@@ -20,6 +20,7 @@ ResultadoSalto processar(List<double> forcasN) => const ProcessadorSalto()
 
 ResultadoSaltoIndividual saltoComVoo(double tempoVooS) =>
     ResultadoSaltoIndividual(
+      massaKg: 75,
       inicioS: 0,
       decolagemS: 0,
       aterrissagemS: tempoVooS,
@@ -167,8 +168,8 @@ void main() {
           );
 
       final [primeiro, segundo] = resultado.saltos;
-      // A janela da massa vai de 0 a 1 s.
-      expect(primeiro.inicioS, 1);
+      // Sem salto anterior, o limite é o começo da série.
+      expect(primeiro.inicioS, 0);
       expect(segundo.inicioS, primeiro.aterrissagemS);
     });
 
@@ -182,6 +183,34 @@ void main() {
           .first;
 
       expect(salto.inicioS, closeTo(2.001, 1e-9));
+    });
+
+    test('usa o peso do repouso antes de cada salto', () {
+      // 1,5 s estável com 90% do peso, como a pessoa ainda subindo.
+      final resultado = processar([
+        ...List.filled(1500, 0.9 * 75 * 9.81),
+        ...gerarSerieSalto(saltos: 2, ruidoN: 0),
+      ]);
+
+      expect(resultado.saltos, hasLength(2));
+      for (final salto in resultado.saltos) {
+        expect(salto.massaKg, closeTo(75, 1e-6));
+        expect(
+          salto.velocidadeDecolagemMs,
+          closeTo(decolagemMs, decolagemMs * 0.005),
+        );
+      }
+      expect(resultado.massaKg, closeTo(75, 1e-6));
+    });
+
+    test('usa o primeiro repouso como massa quando não há saltos', () {
+      final resultado = processar([
+        ...List.filled(1500, 0.9 * 75 * 9.81),
+        ...List.filled(1500, 75 * 9.81),
+      ]);
+
+      expect(resultado.saltos, isEmpty);
+      expect(resultado.massaKg, closeTo(0.9 * 75, 1e-6));
     });
 
     test('ignora o salto anterior ao primeiro repouso', () {

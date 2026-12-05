@@ -6,6 +6,14 @@ import 'validar_timestamps.dart';
 
 const _gravidadeMs2 = 9.81;
 
+double _mediana(List<double> valores) {
+  final ordenados = List.of(valores)..sort();
+  final meio = ordenados.length ~/ 2;
+  return ordenados.length.isOdd
+      ? ordenados[meio]
+      : (ordenados[meio - 1] + ordenados[meio]) / 2;
+}
+
 class PontoSalto {
   const PontoSalto({
     required this.tempoS,
@@ -25,6 +33,7 @@ class PontoSalto {
 
 class ResultadoSaltoIndividual {
   ResultadoSaltoIndividual({
+    required this.massaKg,
     required this.inicioS,
     required this.decolagemS,
     required this.aterrissagemS,
@@ -42,6 +51,8 @@ class ResultadoSaltoIndividual {
     required List<PontoSalto> pontos,
   }) : pontos = List.unmodifiable(pontos);
 
+  /// Do repouso logo antes deste salto; é a usada na integração.
+  final double massaKg;
   final double inicioS;
   final double decolagemS;
   final double aterrissagemS;
@@ -77,6 +88,7 @@ class ResultadoSalto {
     required List<ResultadoSaltoIndividual> saltos,
   }) : saltos = List.unmodifiable(saltos);
 
+  /// Mediana das massas dos saltos; sem saltos, a do primeiro repouso estável.
   /// Nula quando não há repouso com a pessoa parada; então não há saltos.
   final double? massaKg;
   final List<ResultadoSaltoIndividual> saltos;
@@ -114,19 +126,19 @@ class ResultadoSalto {
 
 class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   const ProcessadorSalto({
-    this.duracaoRepousoInicialUs = 1000000,
+    this.duracaoJanelaPesoUs = 1000000,
     this.forcaMinimaRepousoN = 200,
     this.fracaoVoo = 0.1,
     this.duracaoMinimaVooUs = 100000,
     this.duracaoMaximaVooUs = 1000000,
     this.duracaoConfirmacaoAterrissagemUs = 20000,
-    this.fracaoRepouso = 0.05,
-    this.duracaoMinimaRepousoUs = 100000,
     this.desviosInicioMovimento = 5,
     this.antecedenciaIntegracaoUs = 30000,
   });
 
-  final int duracaoRepousoInicialUs;
+  /// Duração das janelas estáveis que dão o peso: a do repouso antes de cada
+  /// salto e a do primeiro repouso, usada para achar os voos.
+  final int duracaoJanelaPesoUs;
 
   /// Média mínima do repouso, para não confundir a plataforma vazia com a
   /// pessoa parada.
@@ -140,16 +152,14 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   /// O voo só termina quando a força fica acima do limite de voo por esse
   /// tempo; a vibração da plataforma no voo cruza o limite por instantes.
   final int duracaoConfirmacaoAterrissagemUs;
-  final double fracaoRepouso;
-  final int duracaoMinimaRepousoUs;
 
   /// O movimento começa quando a força se afasta do peso mais que esse número
-  /// de desvios padrão da janela da massa (Owen et al., 2014).
+  /// de desvios padrão da janela do peso (Owen et al., 2014).
   final double desviosInicioMovimento;
   final int antecedenciaIntegracaoUs;
 
-  /// A massa vem do primeiro repouso estável; sem ele, o resultado vem vazio.
-  /// Saltos antes do repouso ou sem repouso antes da decolagem são ignorados.
+  /// Sem um repouso estável na série, o resultado vem vazio. Cada salto usa o
+  /// peso do último repouso estável antes dele; sem esse repouso, é ignorado.
   /// O mapa de parâmetros não é usado.
   @override
   ResultadoSalto processar({
@@ -157,41 +167,52 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     required Map<String, double> parametros,
   }) {
     validarTimestamps(amostras);
-    final repouso = _estimarRepouso(amostras);
-    if (repouso == null) return ResultadoSalto(massaKg: null, saltos: const []);
-    final massaKg = repouso.massaKg;
-    final pesoN = massaKg * _gravidadeMs2;
-    final limiarMovimentoN = desviosInicioMovimento * repouso.desvioN;
-    final saltos = <ResultadoSaltoIndividual>[];
-    var limite = repouso.fim;
-    for (final (decolagem, aterrissagem) in _encontrarVoos(amostras, pesoN)) {
-      if (decolagem < limite) continue;
-      final inicio = _encontrarInicio(
-        amostras,
-        pesoN,
-        limiarMovimentoN,
-        limite,
-        decolagem,
-      );
-      limite = aterrissagem;
-      if (inicio != null) {
-        saltos.add(
-          _processarSalto(amostras, massaKg, inicio, decolagem, aterrissagem),
-        );
-      }
+    final primeiro = _primeiraJanelaEstavel(amostras);
+    if (primeiro == null) {
+      return ResultadoSalto(massaKg: null, saltos: const []);
     }
-    return ResultadoSalto(massaKg: massaKg, saltos: saltos);
+
+    final saltos = <ResultadoSaltoIndividual>[];
+    var limite = 0;
+    for (final (decolagem, aterrissagem) in _encontrarVoos(
+      amostras,
+      primeiro.mediaN,
+    )) {
+      final busca = limite;
+      limite = aterrissagem;
+      final janela = _ultimaJanelaEstavel(amostras, busca, decolagem);
+      if (janela == null) continue;
+      final repouso = _repousoAntesDoMovimento(amostras, janela, decolagem);
+      final inicio = _inicioIntegracao(amostras, repouso.movimento, busca);
+      saltos.add(
+        _processarSalto(
+          amostras,
+          repouso.pesoN / _gravidadeMs2,
+          inicio,
+          decolagem,
+          aterrissagem,
+        ),
+      );
+    }
+
+    return ResultadoSalto(
+      massaKg: saltos.isEmpty
+          ? primeiro.mediaN / _gravidadeMs2
+          : _mediana([for (final salto in saltos) salto.massaKg]),
+      saltos: saltos,
+    );
   }
 
-  /// Primeira janela de [duracaoRepousoInicialUs] com média acima de
+  bool _estavel(double mediaN, double desvioN) =>
+      mediaN > forcaMinimaRepousoN && desvioN < 0.02 * mediaN;
+
+  /// Primeira janela de [duracaoJanelaPesoUs] com média acima de
   /// [forcaMinimaRepousoN] e desvio abaixo de 2% da média; [fim] é exclusivo.
-  /// Nula se a série for mais curta que a janela ou não tiver esse repouso.
-  ({double massaKg, double desvioN, int fim})? _estimarRepouso(
-    List<AmostraForca> amostras,
-  ) {
+  ({int inicio, int fim, double mediaN, double desvioN})?
+  _primeiraJanelaEstavel(List<AmostraForca> amostras) {
     if (amostras.isEmpty ||
         amostras.last.timestampUs - amostras.first.timestampUs <
-            duracaoRepousoInicialUs) {
+            duracaoJanelaPesoUs) {
       return null;
     }
 
@@ -201,10 +222,10 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     for (
       var inicio = 0;
       amostras.last.timestampUs - amostras[inicio].timestampUs >=
-          duracaoRepousoInicialUs;
+          duracaoJanelaPesoUs;
       inicio++
     ) {
-      final limiteUs = amostras[inicio].timestampUs + duracaoRepousoInicialUs;
+      final limiteUs = amostras[inicio].timestampUs + duracaoJanelaPesoUs;
       while (amostras[fim].timestampUs < limiteUs) {
         final forcaN = amostras[fim].forcaN;
         somaN += forcaN;
@@ -213,31 +234,135 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
       }
       final quantidade = fim - inicio;
       final mediaN = somaN / quantidade;
-      final desvioN = sqrt(
-        max(0.0, somaQuadrados / quantidade - mediaN * mediaN),
-      );
-      if (mediaN > forcaMinimaRepousoN && desvioN < 0.02 * mediaN) {
-        var somaExataN = 0.0;
-        for (var indice = inicio; indice < fim; indice++) {
-          somaExataN += amostras[indice].forcaN;
-        }
-        final mediaExataN = somaExataN / quantidade;
-        var somaDesvios = 0.0;
-        for (var indice = inicio; indice < fim; indice++) {
-          final desvio = amostras[indice].forcaN - mediaExataN;
-          somaDesvios += desvio * desvio;
-        }
-        return (
-          massaKg: mediaExataN / _gravidadeMs2,
-          desvioN: sqrt(somaDesvios / quantidade),
-          fim: fim,
-        );
+      if (_estavel(
+        mediaN,
+        sqrt(max(0.0, somaQuadrados / quantidade - mediaN * mediaN)),
+      )) {
+        return _estatisticas(amostras, inicio, fim);
       }
       final saindoN = amostras[inicio].forcaN;
       somaN -= saindoN;
       somaQuadrados -= saindoN * saindoN;
     }
     return null;
+  }
+
+  /// A mesma janela de [_primeiraJanelaEstavel], mas a última que cabe em
+  /// [de, ate), procurando de [ate] para trás.
+  ({int inicio, int fim, double mediaN, double desvioN})? _ultimaJanelaEstavel(
+    List<AmostraForca> amostras,
+    int de,
+    int ate,
+  ) {
+    if (ate - de < 2) return null;
+    final ultimoUs = amostras[ate - 1].timestampUs;
+    var inicio = ate - 1;
+    while (inicio > de &&
+        ultimoUs - amostras[inicio].timestampUs < duracaoJanelaPesoUs) {
+      inicio--;
+    }
+    if (ultimoUs - amostras[inicio].timestampUs < duracaoJanelaPesoUs) {
+      return null;
+    }
+
+    var somaN = 0.0;
+    var somaQuadrados = 0.0;
+    var fim = inicio;
+    while (amostras[fim].timestampUs <
+        amostras[inicio].timestampUs + duracaoJanelaPesoUs) {
+      somaN += amostras[fim].forcaN;
+      somaQuadrados += amostras[fim].forcaN * amostras[fim].forcaN;
+      fim++;
+    }
+    while (true) {
+      final quantidade = fim - inicio;
+      final mediaN = somaN / quantidade;
+      if (_estavel(
+        mediaN,
+        sqrt(max(0.0, somaQuadrados / quantidade - mediaN * mediaN)),
+      )) {
+        return _estatisticas(amostras, inicio, fim);
+      }
+      if (inicio == de) return null;
+      inicio--;
+      somaN += amostras[inicio].forcaN;
+      somaQuadrados += amostras[inicio].forcaN * amostras[inicio].forcaN;
+      final limiteUs = amostras[inicio].timestampUs + duracaoJanelaPesoUs;
+      while (amostras[fim - 1].timestampUs >= limiteUs) {
+        fim--;
+        somaN -= amostras[fim].forcaN;
+        somaQuadrados -= amostras[fim].forcaN * amostras[fim].forcaN;
+      }
+    }
+  }
+
+  /// Média e desvio exatos de [inicio, fim), sem o erro das somas corridas.
+  ({int inicio, int fim, double mediaN, double desvioN}) _estatisticas(
+    List<AmostraForca> amostras,
+    int inicio,
+    int fim,
+  ) {
+    var somaN = 0.0;
+    for (var indice = inicio; indice < fim; indice++) {
+      somaN += amostras[indice].forcaN;
+    }
+    final mediaN = somaN / (fim - inicio);
+    var somaDesvios = 0.0;
+    for (var indice = inicio; indice < fim; indice++) {
+      final desvio = amostras[indice].forcaN - mediaN;
+      somaDesvios += desvio * desvio;
+    }
+    return (
+      inicio: inicio,
+      fim: fim,
+      mediaN: mediaN,
+      desvioN: sqrt(somaDesvios / (fim - inicio)),
+    );
+  }
+
+  /// Peso do repouso e primeira amostra do movimento. A janela achada para
+  /// trás pode terminar já no começo do movimento, o que baixa o peso e infla
+  /// o desvio; os dois são refeitos só com as amostras dela antes do movimento
+  /// até o início do movimento parar de mudar.
+  ({double pesoN, int movimento}) _repousoAntesDoMovimento(
+    List<AmostraForca> amostras,
+    ({int inicio, int fim, double mediaN, double desvioN}) janela,
+    int decolagem,
+  ) {
+    int primeiroMovimento(double pesoN, double desvioN) {
+      final limiarN = desviosInicioMovimento * desvioN;
+      var indice = janela.inicio;
+      while (indice < decolagem &&
+          (amostras[indice].forcaN - pesoN).abs() <= limiarN) {
+        indice++;
+      }
+      return indice;
+    }
+
+    var repouso = janela;
+    var movimento = primeiroMovimento(repouso.mediaN, repouso.desvioN);
+    while (movimento < repouso.fim && movimento - janela.inicio >= 2) {
+      repouso = _estatisticas(amostras, janela.inicio, movimento);
+      final anterior = movimento;
+      movimento = primeiroMovimento(repouso.mediaN, repouso.desvioN);
+      if (movimento >= anterior) break;
+    }
+    return (pesoN: repouso.mediaN, movimento: movimento);
+  }
+
+  /// Primeira amostra a até [antecedenciaIntegracaoUs] antes do [movimento],
+  /// sem voltar para antes de [limite].
+  int _inicioIntegracao(
+    List<AmostraForca> amostras,
+    int movimento,
+    int limite,
+  ) {
+    final inicioUs = amostras[movimento].timestampUs - antecedenciaIntegracaoUs;
+    var inicio = movimento;
+    while (inicio > limite && amostras[inicio - 1].timestampUs >= inicioUs) {
+      inicio--;
+    }
+    return inicio;
   }
 
   /// Pares (decolagem, aterrissagem); a aterrissagem é a primeira amostra do
@@ -269,48 +394,6 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
       }
     }
     return voos;
-  }
-
-  /// Início da integração: [antecedenciaIntegracaoUs] antes da primeira
-  /// amostra que se afasta do peso mais que [limiarMovimentoN] no fim do último
-  /// repouso antes da decolagem, sem voltar para antes de [limite].
-  int? _encontrarInicio(
-    List<AmostraForca> amostras,
-    double pesoN,
-    double limiarMovimentoN,
-    int limite,
-    int decolagem,
-  ) {
-    final toleranciaN = fracaoRepouso * pesoN;
-    int? inicioTrecho;
-    int? inicioRepouso;
-    int? fimRepouso;
-    for (var indice = limite; indice < decolagem; indice++) {
-      if ((amostras[indice].forcaN - pesoN).abs() <= toleranciaN) {
-        inicioTrecho ??= indice;
-        final duracaoUs =
-            amostras[indice].timestampUs - amostras[inicioTrecho].timestampUs;
-        if (duracaoUs >= duracaoMinimaRepousoUs) {
-          inicioRepouso = inicioTrecho;
-          fimRepouso = indice;
-        }
-      } else {
-        inicioTrecho = null;
-      }
-    }
-    if (inicioRepouso == null || fimRepouso == null) return null;
-
-    var movimento = fimRepouso + 1;
-    while (movimento > inicioRepouso &&
-        (amostras[movimento - 1].forcaN - pesoN).abs() > limiarMovimentoN) {
-      movimento--;
-    }
-    final inicioUs = amostras[movimento].timestampUs - antecedenciaIntegracaoUs;
-    var inicio = movimento;
-    while (inicio > limite && amostras[inicio - 1].timestampUs >= inicioUs) {
-      inicio--;
-    }
-    return inicio;
   }
 
   ResultadoSaltoIndividual _processarSalto(
@@ -413,6 +496,7 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     }
 
     return ResultadoSaltoIndividual(
+      massaKg: massaKg,
       inicioS: segundos(inicio),
       decolagemS: segundos(decolagem),
       aterrissagemS: segundos(aterrissagem),

@@ -71,9 +71,11 @@ São descartados os trechos com menos de duas amostras ou com duração menor qu
 
 ## Salto
 
-`ProcessadorSalto({duracaoRepousoInicialUs = 1000000, forcaMinimaRepousoN = 200, fracaoVoo = 0.1, duracaoMinimaVooUs = 100000, duracaoMaximaVooUs = 1000000, duracaoConfirmacaoAterrissagemUs = 20000, fracaoRepouso = 0.05, duracaoMinimaRepousoUs = 100000, desviosInicioMovimento = 5, antecedenciaIntegracaoUs = 30000})` retorna `ResultadoSalto`, com g = 9,81 m/s². O mapa de parâmetros não é usado.
+`ProcessadorSalto({duracaoJanelaPesoUs = 1000000, forcaMinimaRepousoN = 200, fracaoVoo = 0.1, duracaoMinimaVooUs = 100000, duracaoMaximaVooUs = 1000000, duracaoConfirmacaoAterrissagemUs = 20000, desviosInicioMovimento = 5, antecedenciaIntegracaoUs = 30000})` retorna `ResultadoSalto`, com g = 9,81 m/s². O mapa de parâmetros não é usado.
 
-A massa é a média da força, dividida por g, na primeira janela de `duracaoRepousoInicialUs` em que a média passa de `forcaMinimaRepousoN` e o desvio padrão fica abaixo de 2% da média; o mínimo evita confundir a plataforma vazia com a pessoa parada. O peso é `massa × g`, e a busca de saltos começa no fim dessa janela. Um voo começa na primeira amostra com força menor que `fracaoVoo × peso`, a decolagem, e só termina quando a força fica maior ou igual a esse limite por pelo menos `duracaoConfirmacaoAterrissagemUs`; a aterrissagem é a primeira amostra desse trecho. Cruzamentos mais curtos, causados pela vibração da plataforma, fazem parte do voo. O voo precisa durar de `duracaoMinimaVooUs` a `duracaoMaximaVooUs`; trechos mais longos são a pessoa fora da plataforma e são ignorados. O repouso antes do salto é o último trecho antes da decolagem em que a força fica dentro de `peso ± fracaoRepouso × peso` por pelo menos `duracaoMinimaRepousoUs`; sem ele, o salto é ignorado. O início do movimento segue Owen et al. (2014): voltando do fim desse repouso, é a amostra seguinte à última com `|F − peso| ≤ desviosInicioMovimento × σ`, em que σ é o desvio padrão da janela que estimou a massa; se nenhuma amostra do repouso ficar nessa faixa, é o início do repouso. O início do salto, onde começa a integração, é a primeira amostra a até `antecedenciaIntegracaoUs` antes do início do movimento. A busca não passa do fim da janela da massa nem da aterrissagem do salto anterior.
+Uma janela estável tem `duracaoJanelaPesoUs`, média da força acima de `forcaMinimaRepousoN` e desvio padrão abaixo de 2% da média; o mínimo evita confundir a plataforma vazia com a pessoa parada. A primeira janela estável da série dá o peso usado só para achar os voos; sem ela, o resultado vem vazio. Um voo começa na primeira amostra com força menor que `fracaoVoo × peso`, a decolagem, e só termina quando a força fica maior ou igual a esse limite por pelo menos `duracaoConfirmacaoAterrissagemUs`; a aterrissagem é a primeira amostra desse trecho. Cruzamentos mais curtos, causados pela vibração da plataforma, fazem parte do voo. O voo precisa durar de `duracaoMinimaVooUs` a `duracaoMaximaVooUs`; trechos mais longos são a pessoa fora da plataforma e são ignorados. Cada salto tem o próprio peso, do repouso logo antes dele: a última janela estável procurada para trás a partir da decolagem, sem passar da aterrissagem do salto anterior ou do começo da série; sem ela, o salto é ignorado. O início do movimento segue Owen et al. (2014): a primeira amostra, a partir do começo dessa janela, com `|F − peso| > desviosInicioMovimento × σ`, em que o peso e σ são a média e o desvio padrão da janela. Como a janela achada para trás pode terminar já no começo do movimento, o peso e σ são refeitos só com as amostras dela anteriores ao início do movimento, e o início é procurado de novo, até ele parar de mudar. O início do salto, onde começa a integração, é a primeira amostra a até `antecedenciaIntegracaoUs` antes do início do movimento, sem voltar para antes da aterrissagem do salto anterior.
+
+A janela de 1 s segue a recomendação de pelo menos 1 s de repouso para pesar a pessoa. Nas coletas reais, janelas de 250 ms pegaram um trecho quase parado no meio do contramovimento, e janelas de 2 s não couberam entre dois saltos seguidos.
 
 Do início até a última amostra antes da decolagem, cada `PontoSalto` traz:
 
@@ -85,6 +87,7 @@ P = F · v
 
 | Campo | Métrica | Unidade | Cálculo |
 |---|---|---|---|
+| `massaKg` | Massa do salto | kg | Peso do repouso antes do salto dividido por g; é o `m` da integração |
 | `inicioS`, `decolagemS`, `aterrissagemS` | Instantes | s | Relativos à primeira amostra da série |
 | `tempoVooS` | Tempo de voo | s | Aterrissagem menos decolagem |
 | `velocidadeDecolagemMs` | Velocidade de decolagem | m/s | Velocidade da última amostra antes do voo |
@@ -105,7 +108,7 @@ As fases são separadas pela velocidade. A frenagem (excêntrica) vai do instant
 | `forcaMaximaConcentricaN` | Força máxima concêntrica | N | Maior força na propulsão |
 | `potenciaMediaConcentricaW` | Potência média concêntrica | W | `∫ P dt` na propulsão dividida pela sua duração; nula se a propulsão tiver uma amostra só |
 
-`ResultadoSalto` traz `massaKg`, a lista não modificável de saltos, `alturaMediaM` (média de `alturaVooM`) e `melhorSalto` (maior `alturaVooM`, o primeiro em empate); os dois são nulos sem saltos. `indiceFadigaPercentual` é `100 × (1 − soma das alturas / (melhor altura × número de saltos))`, com as alturas pelo voo, e é nulo com menos de dois saltos.
+`ResultadoSalto` traz `massaKg`, a mediana das massas dos saltos ou, sem saltos, a da primeira janela estável, a lista não modificável de saltos, `alturaMediaM` (média de `alturaVooM`) e `melhorSalto` (maior `alturaVooM`, o primeiro em empate); os dois são nulos sem saltos. `indiceFadigaPercentual` é `100 × (1 − soma das alturas / (melhor altura × número de saltos))`, com as alturas pelo voo, e é nulo com menos de dois saltos.
 
 ## Validação
 
@@ -114,4 +117,4 @@ As fases são separadas pela velocidade. A frenagem (excêntrica) vai do instant
 - `detectarRepeticoes` exige frações em (0, 1], `fracaoFim` menor que `fracaoInicio` e `percentilLinhaBase` em [0, 1).
 - `ProcessadorIsometria` exige `limiarInicioN` maior ou igual a zero e janelas positivas.
 - Entradas inválidas produzem `ArgumentError`; `ProcessadorIsometria` repassa os erros de timestamps sem alteração.
-- Dados insuficientes não são erro. Com menos de duas amostras, `ProcessadorIsometria` devolve `metricas` e `instantePicoS` nulos e nenhuma repetição. Sem uma janela de repouso que atenda às condições da massa, inclusive numa série mais curta que `duracaoRepousoInicialUs`, `ProcessadorSalto` devolve `massaKg` nula e nenhum salto. `resumirSessao` transforma esses casos em `ResumoNaoProcessado`, com o motivo para o usuário.
+- Dados insuficientes não são erro. Com menos de duas amostras, `ProcessadorIsometria` devolve `metricas` e `instantePicoS` nulos e nenhuma repetição. Sem uma janela de repouso que atenda às condições da massa, inclusive numa série mais curta que `duracaoJanelaPesoUs`, `ProcessadorSalto` devolve `massaKg` nula e nenhum salto. `resumirSessao` transforma esses casos em `ResumoNaoProcessado`, com o motivo para o usuário.

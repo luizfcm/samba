@@ -22,4 +22,4 @@ A fonte entrega a força com o sinal do equipamento: tração positiva, compress
 
 ## Processadores
 
-Um `ProcessadorExercicio` recebe a lista de amostras da sessão e devolve o resultado do exercício. Para remada e extensora, `ProcessadorIsometria` calcula as métricas da série e de cada repetição, definidas em [metrics.md](metrics.md). Para o salto, `ProcessadorSalto` estima a massa pelo repouso inicial, separa os saltos pelo voo e calcula aceleração, velocidade e potência de cada um.
+Um `ProcessadorExercicio` recebe a lista de amostras da sessão e devolve o resultado do exercício. Para remada e extensora, `ProcessadorIsometria` calcula as métricas da série e de cada repetição, definidas em [metrics.md](metrics.md). Para o salto, `ProcessadorSalto` separa os saltos pelo voo, estima a massa pelo repouso antes de cada salto e calcula aceleração, velocidade e potência de cada um.
