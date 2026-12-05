@@ -111,5 +111,53 @@ void main() {
       expect(find.text('Índice de fadiga'), findsOneWidget);
       expect(find.byType(SambaMetrica), findsAtLeastNWidgets(4));
     });
+
+    testWidgets('mostra as métricas de força quando ela bate com o voo', (
+      tester,
+    ) async {
+      await abrirResultado(
+        tester,
+        criarSessao(Exercicio.salto, gerarSerieSalto(saltos: 2, ruidoN: 0)),
+      );
+
+      for (final titulo in [...metricasDoVoo, ...metricasDaForca]) {
+        expect(find.text(titulo), findsOneWidget, reason: titulo);
+      }
+      expect(find.text('medida parada antes dos saltos'), findsOneWidget);
+      expect(find.textContaining('não bateu com o tempo de voo'), findsNothing);
+    });
+
+    testWidgets('oculta as métricas de força quando ela não bate com o voo', (
+      tester,
+    ) async {
+      final forcasN = gerarSerieSalto(saltos: 2, ruidoN: 0);
+      // 60 N a mais na propulsão do segundo salto, de 8,6 a 8,9 s.
+      for (var indice = 8600; indice < 8900; indice++) {
+        forcasN[indice] += 60;
+      }
+
+      await abrirResultado(tester, criarSessao(Exercicio.salto, forcasN));
+
+      for (final titulo in metricasDoVoo) {
+        expect(find.text(titulo), findsOneWidget, reason: titulo);
+      }
+      for (final titulo in metricasDaForca) {
+        expect(find.text(titulo), findsNothing, reason: titulo);
+      }
+      expect(
+        find.textContaining('não bateu com o tempo de voo'),
+        findsOneWidget,
+      );
+    });
   });
 }
+
+const metricasDoVoo = ['Altura do salto', 'Altura média', 'Índice de fadiga'];
+
+const metricasDaForca = [
+  'Massa corporal',
+  'Potência média concêntrica',
+  'Impulso concêntrico',
+  'Tempo de frenagem',
+  'RFD de frenagem',
+];
