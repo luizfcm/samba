@@ -191,6 +191,21 @@ void main() {
       expect(resultado.saltos, hasLength(9));
     });
 
+    test('não encerra o voo numa vibração mais curta que a confirmação', () {
+      const pesoN = 75 * 9.81;
+      final serie = gerarSerieSalto(saltos: 1, ruidoN: 0);
+      // Voo de 2,6 a 3,0 s; vibração de 15 ms acima do limite em 2,7 s.
+      serie.setAll(2700, List.filled(15, pesoN));
+      final longa = List.of(serie)..setAll(2700, List.filled(25, pesoN));
+
+      final salto = processar(serie).saltos.single;
+
+      expect(salto.decolagemS, 2.6);
+      expect(salto.aterrissagemS, 3.0);
+      // Com 25 ms acima do limite, a aterrissagem confirmada é a de 2,7 s.
+      expect(processar(longa).saltos.single.aterrissagemS, 2.7);
+    });
+
     test('ignora a pessoa fora da plataforma como voo', () {
       final resultado = processar([
         ...gerarSerieSalto(saltos: 1, ruidoN: 0),

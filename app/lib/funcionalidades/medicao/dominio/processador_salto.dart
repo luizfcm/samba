@@ -119,6 +119,7 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     this.fracaoVoo = 0.1,
     this.duracaoMinimaVooUs = 100000,
     this.duracaoMaximaVooUs = 1000000,
+    this.duracaoConfirmacaoAterrissagemUs = 20000,
     this.fracaoRepouso = 0.05,
     this.duracaoMinimaRepousoUs = 100000,
     this.desviosInicioMovimento = 5,
@@ -135,6 +136,10 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
 
   /// Trechos mais longos sem força são a pessoa fora da plataforma, não voo.
   final int duracaoMaximaVooUs;
+
+  /// O voo só termina quando a força fica acima do limite de voo por esse
+  /// tempo; a vibração da plataforma no voo cruza o limite por instantes.
+  final int duracaoConfirmacaoAterrissagemUs;
   final double fracaoRepouso;
   final int duracaoMinimaRepousoUs;
 
@@ -235,22 +240,32 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     return null;
   }
 
-  /// Pares (decolagem, aterrissagem); um voo sem aterrissagem é ignorado.
+  /// Pares (decolagem, aterrissagem); a aterrissagem é a primeira amostra do
+  /// trecho que confirma o fim do voo. Um voo sem aterrissagem é ignorado.
   List<(int, int)> _encontrarVoos(List<AmostraForca> amostras, double pesoN) {
     final limiarN = fracaoVoo * pesoN;
     final voos = <(int, int)>[];
     int? decolagem;
+    int? aterrissagem;
     for (var indice = 0; indice < amostras.length; indice++) {
       if (amostras[indice].forcaN < limiarN) {
         decolagem ??= indice;
+        aterrissagem = null;
       } else if (decolagem != null) {
+        aterrissagem ??= indice;
+        if (amostras[indice].timestampUs - amostras[aterrissagem].timestampUs <
+            duracaoConfirmacaoAterrissagemUs) {
+          continue;
+        }
         final duracaoUs =
-            amostras[indice].timestampUs - amostras[decolagem].timestampUs;
+            amostras[aterrissagem].timestampUs -
+            amostras[decolagem].timestampUs;
         if (duracaoUs >= duracaoMinimaVooUs &&
             duracaoUs <= duracaoMaximaVooUs) {
-          voos.add((decolagem, indice));
+          voos.add((decolagem, aterrissagem));
         }
         decolagem = null;
+        aterrissagem = null;
       }
     }
     return voos;
