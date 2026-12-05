@@ -230,6 +230,11 @@ class _ResultadoViewState extends State<ResultadoView> {
                             semCalibracao: _semCalibracao,
                             motivoInterrupcao: _motivoInterrupcao,
                             avisoFinalizacao: _avisoFinalizacao,
+                            saltosComForcaInconsistente: switch (_resumo) {
+                              ResumoSalto(:final saltosComForcaInconsistente) =>
+                                saltosComForcaInconsistente,
+                              _ => 0,
+                            },
                           ),
                           CartoesResumo(resumo: _resumo),
                         ],
