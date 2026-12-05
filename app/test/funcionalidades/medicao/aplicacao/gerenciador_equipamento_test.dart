@@ -245,6 +245,27 @@ void main() {
       expect(segunda, isNot(same(primeira)));
     });
 
+    test('recusa o modo simulado quando ele não é permitido', () {
+      final entrega = GerenciadorEquipamento(
+        conector: conector,
+        permiteSimulado: false,
+      );
+      addTearDown(entrega.dispose);
+
+      expect(() => entrega.modo = ModoAquisicao.simulado, throwsArgumentError);
+      expect(entrega.modo, ModoAquisicao.bluetooth);
+      expect(
+        () => GerenciadorEquipamento(
+          conector: conector,
+          modo: ModoAquisicao.simulado,
+          permiteSimulado: false,
+        ),
+        throwsArgumentError,
+      );
+      // Os testes rodam no modo de depuração, onde o padrão permite.
+      expect(gerenciador.permiteSimulado, isTrue);
+    });
+
     test('volta a desconectado quando o equipamento desconecta', () async {
       final conexao = await conectar();
       final controlador = ControladorMedicao(

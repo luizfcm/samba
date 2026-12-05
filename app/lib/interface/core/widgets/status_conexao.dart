@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
@@ -287,11 +288,13 @@ class _PainelConexaoState extends State<_PainelConexao> {
                 ),
               ),
               const SizedBox(height: 16),
-              _SeletorSimulado(
-                simulado: resumo.simulado,
-                onChanged: _alternarSimulado,
-              ),
-              const SizedBox(height: 12),
+              if (kDebugMode) ...[
+                _SeletorSimulado(
+                  simulado: resumo.simulado,
+                  onChanged: _alternarSimulado,
+                ),
+                const SizedBox(height: 12),
+              ],
               ..._conteudo(contexto, resumo),
               if (_erro != null) SambaErro(_erro!),
               const SizedBox(height: 24),

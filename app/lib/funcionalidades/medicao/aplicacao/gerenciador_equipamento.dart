@@ -25,8 +25,14 @@ class GerenciadorEquipamento extends ChangeNotifier {
   GerenciadorEquipamento({
     required this._conector,
     this._modo = ModoAquisicao.bluetooth,
-  });
+    this.permiteSimulado = kDebugMode,
+  }) {
+    _exigirModoPermitido(_modo);
+  }
 
+  /// Fora do modo de depuração o modo simulado não existe: a versão de
+  /// entrega só mede com o equipamento.
+  final bool permiteSimulado;
   final ConectorEquipamento _conector;
   ModoAquisicao _modo;
   EstadoConexao _estado = EstadoConexao.desconectado;
@@ -60,10 +66,20 @@ class GerenciadorEquipamento extends ChangeNotifier {
 
   int get pacotesInvalidos => _fonte?.pacotesInvalidos ?? 0;
 
+  /// Lança [ArgumentError] para o modo simulado sem [permiteSimulado].
   set modo(ModoAquisicao modo) {
+    _exigirModoPermitido(modo);
     if (_modo == modo) return;
     _modo = modo;
     _notificar();
+  }
+
+  void _exigirModoPermitido(ModoAquisicao modo) {
+    if (modo == ModoAquisicao.simulado && !permiteSimulado) {
+      throw ArgumentError(
+        'Os dados simulados só existem na versão de depuração.',
+      );
+    }
   }
 
   /// Só com o estado [EstadoConexao.desconectado]; senão lança [StateError].
