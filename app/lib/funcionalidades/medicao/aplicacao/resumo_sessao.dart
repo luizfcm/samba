@@ -111,7 +111,7 @@ ResumoSessao _resumirSalto(List<AmostraForca> amostras) {
         ? 0
         : amostras.last.timestampUs - amostras.first.timestampUs;
     return ResumoNaoProcessado(
-      duracaoUs < processador.duracaoRepousoInicialUs
+      duracaoUs < processador.duracaoJanelaPesoUs
           ? 'A medição terminou antes do primeiro segundo parado na plataforma.'
           : 'Não houve um momento com a pessoa parada na plataforma para '
                 'estimar a massa.',
