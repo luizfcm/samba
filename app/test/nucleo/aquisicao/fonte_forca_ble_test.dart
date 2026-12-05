@@ -63,6 +63,29 @@ class ConexaoEquipamentoFalsa implements ConexaoEquipamento {
 
 Future<void> aguardarEntregas() => Future<void>.delayed(Duration.zero);
 
+/// No relógio falso, o cancelamento de uma assinatura conclui na zona real;
+/// cada passo avança o relógio e deixa a zona real andar.
+Future<void> avancar(
+  WidgetTester tester, [
+  Duration duracao = Duration.zero,
+]) async {
+  await tester.pump(duracao);
+  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  await tester.pump();
+}
+
+Future<void> concluirNoRelogioFalso(
+  WidgetTester tester,
+  Future<void> futuro,
+) async {
+  var concluiu = false;
+  unawaited(futuro.then((_) => concluiu = true));
+  for (var passo = 0; passo < 100 && !concluiu; passo++) {
+    await avancar(tester, const Duration(milliseconds: 10));
+  }
+  expect(concluiu, isTrue);
+}
+
 void main() {
   group('FonteForcaBle', () {
     late ConexaoEquipamentoFalsa conexao;
@@ -75,8 +98,8 @@ void main() {
       fonte = FonteForcaBle(
         conexao: conexao,
         tempoLimiteInicio: const Duration(milliseconds: 100),
-        silencioParada: const Duration(milliseconds: 40),
-        tempoLimiteParada: const Duration(milliseconds: 300),
+        tempoSemProgresso: const Duration(milliseconds: 300),
+        esperaPacotesAtrasados: const Duration(milliseconds: 40),
         tempoLimiteTara: const Duration(milliseconds: 100),
       );
       recebidas = [];
@@ -92,12 +115,18 @@ void main() {
       if (comando.first == 0x01) conexao.notificarEstado(0x0024);
     };
 
+    /// Responde ao START e ao STOP como a placa com a fila já vazia.
+    void confirmarInicioEParada() => conexao.responder = (comando) {
+      if (comando.first == 0x01) conexao.notificarEstado(0x0024);
+      if (comando.first == 0x02) conexao.notificarEstado(0x0004);
+    };
+
     test('usa os tempos padrão do protocolo', () {
       final padrao = FonteForcaBle(conexao: ConexaoEquipamentoFalsa());
 
       expect(padrao.tempoLimiteInicio, const Duration(seconds: 2));
-      expect(padrao.silencioParada, const Duration(milliseconds: 600));
-      expect(padrao.tempoLimiteParada, const Duration(seconds: 10));
+      expect(padrao.tempoSemProgresso, const Duration(seconds: 5));
+      expect(padrao.esperaPacotesAtrasados, const Duration(milliseconds: 200));
       expect(padrao.tempoLimiteTara, const Duration(seconds: 3));
     });
 
@@ -163,24 +192,80 @@ void main() {
       ]);
     });
 
-    test('para a aquisição anterior antes de iniciar', () async {
+    test('descarta a fila anterior e inicia só depois de ela acabar', () async {
       conexao.estadoAtual = estadoComStatus(0x0024);
+      var filaEntregue = false;
+      bool? startComFilaEntregue;
       conexao.responder = (comando) {
         if (comando.first == 0x02) {
-          conexao.notificarMedicao(bytesHex(pacoteParcialFirmware));
-          conexao.notificarEstado(0x0004);
+          // Pacotes a cada 200 ms por 800 ms, mais que os 300 ms sem progresso,
+          // e um atrasado 20 ms depois do bit desligado.
+          for (final atrasoMs in [200, 400, 600, 820]) {
+            Timer(
+              Duration(milliseconds: atrasoMs),
+              () => conexao.notificarMedicao(bytesHex(pacoteParcialFirmware)),
+            );
+          }
+          Timer(const Duration(milliseconds: 800), () {
+            filaEntregue = true;
+            conexao.notificarEstado(0x0004);
+          });
         }
-        if (comando.first == 0x01) conexao.notificarEstado(0x0024);
+        if (comando.first == 0x01) {
+          startComFilaEntregue = filaEntregue;
+          conexao.notificarEstado(0x0024);
+        }
       };
 
       await fonte.iniciar();
+      await aguardarEntregas();
 
+      expect(startComFilaEntregue, isTrue);
       expect(conexao.comandos, [
         [0x02],
         [0x01],
       ]);
-      expect(recebidas, hasLength(6));
+      expect(recebidas, isEmpty);
+      expect(fonte.pacotesDescartadosAoIniciar, 4);
       expect(fonte.ultimoEstado!.aquisicaoEmAndamento, isTrue);
+
+      conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
+      await aguardarEntregas();
+      expect(recebidas, hasLength(20));
+    });
+
+    test('começa a sessão nova só com as amostras depois do START', () async {
+      // Pacote da aquisição anterior, com a sequência 5000 em vez de 20.
+      final pacoteAnterior = bytesHex(pacoteParcialFirmware)
+        ..setRange(4, 8, [0x88, 0x13, 0x00, 0x00]);
+      // O dispose do controlador ainda envia STOP; a referência local evita
+      // que a resposta chegue à conexão do teste seguinte.
+      final placa = conexao..estadoAtual = estadoComStatus(0x0024);
+      placa.responder = (comando) {
+        if (comando.first == 0x02) {
+          placa.notificarMedicao(pacoteAnterior);
+          Timer(
+            const Duration(milliseconds: 30),
+            () => placa.notificarEstado(0x0004),
+          );
+        }
+        if (comando.first == 0x01) {
+          placa.notificarEstado(0x0024);
+          placa.notificarMedicao(bytesHex(pacoteCompletoFirmware));
+        }
+      };
+      final controlador = ControladorMedicao(fonte: fonte);
+      addTearDown(controlador.dispose);
+
+      await controlador.iniciar(Exercicio.remada);
+      await aguardarEntregas();
+
+      expect(controlador.interrompida, isFalse);
+      expect(controlador.estado, EstadoMedicao.medindo);
+      expect(controlador.sessao!.amostras.map((amostra) => amostra.sequencia), [
+        for (var indice = 0; indice < 20; indice++) indice,
+      ]);
+      expect(fonte.pacotesDescartadosAoIniciar, 1);
     });
 
     test('não inicia se a aquisição anterior não parar', () async {
@@ -201,28 +286,102 @@ void main() {
       ]);
     });
 
-    test('para com STOP e espera os pacotes cessarem', () async {
-      confirmarInicio();
+    testWidgets('espera a fila esvaziar devagar, sem limite total', (
+      tester,
+    ) async {
+      final lenta = ConexaoEquipamentoFalsa();
+      lenta.responder = (comando) {
+        if (comando.first == 0x01) lenta.notificarEstado(0x0024);
+      };
+      final fonteLenta = FonteForcaBle(conexao: lenta);
+      final chegadas = <AmostraForca>[];
+      final assinatura = fonteLenta.amostras.listen(chegadas.add);
+      await concluirNoRelogioFalso(tester, fonteLenta.iniciar());
+
+      var concluiu = false;
+      Object? falha;
+      unawaited(
+        fonteLenta.parar().then(
+          (_) => concluiu = true,
+          onError: (Object erro) => falha = erro,
+        ),
+      );
+      // Um pacote a cada 2 s por 30 s, bem mais que os 5 s sem progresso.
+      for (var pacote = 0; pacote < 15; pacote++) {
+        await avancar(tester, const Duration(seconds: 2));
+        lenta.notificarMedicao(bytesHex(pacoteParcialFirmware));
+      }
+      await avancar(tester);
+      expect(concluiu, isFalse);
+
+      lenta.notificarEstado(0x0004);
+      await avancar(tester);
+      await avancar(tester, const Duration(milliseconds: 200));
+
+      expect(falha, isNull);
+      expect(concluiu, isTrue);
+      expect(chegadas, hasLength(90));
+      expect(lenta.comandos, [
+        [0x01],
+        [0x02],
+      ]);
+      unawaited(assinatura.cancel());
+    });
+
+    testWidgets('falha ao parar sem progresso por mais que o tempo limite', (
+      tester,
+    ) async {
+      final parada = ConexaoEquipamentoFalsa();
+      parada.responder = (comando) {
+        if (comando.first == 0x01) parada.notificarEstado(0x0024);
+      };
+      final fonteParada = FonteForcaBle(conexao: parada);
+      await concluirNoRelogioFalso(tester, fonteParada.iniciar());
+
+      Object? falha;
+      unawaited(fonteParada.parar().catchError((Object erro) => falha = erro));
+      await avancar(tester, const Duration(seconds: 4));
+      parada.notificarMedicao(bytesHex(pacoteParcialFirmware));
+      await avancar(tester, const Duration(milliseconds: 4900));
+      // O pacote em 4 s reiniciou o limite: ele só vence em 9 s.
+      expect(falha, isNull);
+
+      await avancar(tester, const Duration(milliseconds: 200));
+      await avancar(tester);
+      expect(falha, isA<TimeoutException>());
+    });
+
+    test('conclui logo a parada com a fila já vazia', () async {
+      confirmarInicioEParada();
       await fonte.iniciar();
       final relogio = Stopwatch()..start();
-      final parada = fonte.parar();
-      var concluiu = false;
-      unawaited(parada.then((_) => concluiu = true));
-
-      for (var passo = 0; passo < 3; passo++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        conexao.notificarMedicao(bytesHex(pacoteParcialFirmware));
-      }
-      expect(concluiu, isFalse);
-      await parada;
-
-      // Último pacote em cerca de 60 ms, mais 40 ms de silêncio.
-      expect(relogio.elapsedMilliseconds, greaterThanOrEqualTo(95));
-      expect(recebidas, hasLength(18));
-      expect(conexao.comandos.last, [0x02]);
 
       await fonte.parar();
-      expect(conexao.comandos, hasLength(2));
+
+      // Só a espera de 40 ms por pacotes atrasados, longe dos 300 ms de limite.
+      expect(relogio.elapsedMilliseconds, lessThan(150));
+      expect(conexao.comandos.last, [0x02]);
+      expect(erros, isEmpty);
+    });
+
+    test('aceita um pacote que chega logo depois do bit desligado', () async {
+      conexao.responder = (comando) {
+        if (comando.first == 0x01) conexao.notificarEstado(0x0024);
+        if (comando.first == 0x02) {
+          conexao.notificarEstado(0x0004);
+          Timer(
+            const Duration(milliseconds: 15),
+            () => conexao.notificarMedicao(bytesHex(pacoteParcialFirmware)),
+          );
+        }
+      };
+      await fonte.iniciar();
+      var recebidasAoConcluir = 0;
+
+      await fonte.parar().then((_) => recebidasAoConcluir = recebidas.length);
+
+      expect(recebidasAoConcluir, 6);
+      expect(erros, isEmpty);
     });
 
     test('interrompe a sessão quando o equipamento para sozinho, com pacotes na fila', () async {
@@ -254,32 +413,31 @@ void main() {
       ]);
     });
 
-    test(
-      'encerra com erro quando o equipamento para sem pacotes pendentes',
-      () async {
-        confirmarInicio();
-        await fonte.iniciar();
-        conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
-        await aguardarEntregas();
-        conexao.notificarEstado(0x0004);
-        await aguardarEntregas();
+    test('interrompe a sessão quando o equipamento para sozinho, sem pacotes pendentes', () async {
+      confirmarInicio();
+      final controlador = ControladorMedicao(fonte: fonte);
+      addTearDown(controlador.dispose);
+      await controlador.iniciar(Exercicio.remada);
+      conexao.notificarMedicao(bytesHex(pacoteCompletoFirmware));
+      await aguardarEntregas();
+      conexao.notificarEstado(0x0004);
+      await aguardarEntregas();
 
-        expect(erros, isEmpty);
+      expect(controlador.estado, EstadoMedicao.medindo);
 
-        await Future<void>.delayed(const Duration(milliseconds: 80));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
 
-        expect(recebidas, hasLength(20));
-        expect(erros, hasLength(1));
-        expect(
-          erros.single,
-          isA<StateError>().having(
-            (erro) => erro.message,
-            'message',
-            'O equipamento parou a medição sozinho.',
-          ),
-        );
-      },
-    );
+      expect(controlador.interrompida, isTrue);
+      expect(
+        controlador.motivoInterrupcao,
+        'O equipamento parou a medição sozinho.',
+      );
+      expect(controlador.sessao!.quantidadeAmostras, 20);
+      expect(erros, hasLength(1));
+      expect(conexao.comandos, [
+        [0x01],
+      ]);
+    });
 
     test('não interrompe a sessão na parada pedida pelo app', () async {
       conexao.responder = (comando) {
@@ -303,7 +461,7 @@ void main() {
     });
 
     test('ignora o bit de aquisição desligado depois do STOP do app', () async {
-      confirmarInicio();
+      confirmarInicioEParada();
       await fonte.iniciar();
       await fonte.parar();
       conexao.notificarEstado(0x0004);
@@ -316,7 +474,7 @@ void main() {
       ]);
     });
 
-    test('parar espera a fila da parada do equipamento', () async {
+    test('parar espera o encerramento da parada do equipamento', () async {
       confirmarInicio();
       await fonte.iniciar();
       conexao.notificarEstado(0x0004);
@@ -331,18 +489,6 @@ void main() {
       expect(conexao.comandos, [
         [0x01],
       ]);
-    });
-
-    test('falha ao parar se os pacotes não cessarem', () async {
-      confirmarInicio();
-      await fonte.iniciar();
-      final envio = Timer.periodic(
-        const Duration(milliseconds: 10),
-        (_) => conexao.notificarMedicao(bytesHex(pacoteParcialFirmware)),
-      );
-      addTearDown(envio.cancel);
-
-      await expectLater(fonte.parar(), throwsA(isA<TimeoutException>()));
     });
 
     test('tara esperando o bit de tara ligar e desligar', () async {

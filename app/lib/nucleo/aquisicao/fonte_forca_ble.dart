@@ -14,8 +14,8 @@ class FonteForcaBle implements FonteForca {
   FonteForcaBle({
     required this._conexao,
     this.tempoLimiteInicio = const Duration(seconds: 2),
-    this.silencioParada = const Duration(milliseconds: 600),
-    this.tempoLimiteParada = const Duration(seconds: 10),
+    this.tempoSemProgresso = const Duration(seconds: 5),
+    this.esperaPacotesAtrasados = const Duration(milliseconds: 200),
     this.tempoLimiteTara = const Duration(seconds: 3),
   }) {
     _assinaturaMedicoes = _conexao.medicoes.listen(
@@ -38,8 +38,14 @@ class FonteForcaBle implements FonteForca {
 
   final ConexaoEquipamento _conexao;
   final Duration tempoLimiteInicio;
-  final Duration silencioParada;
-  final Duration tempoLimiteParada;
+
+  /// Na espera pelo fim da fila, o limite reinicia a cada pacote ou Estado; não
+  /// há limite total, porque a fila pode levar dezenas de segundos.
+  final Duration tempoSemProgresso;
+
+  /// Depois do bit de aquisição desligado, pacotes ainda são aceitos por esse
+  /// tempo, caso as notificações das duas características cheguem fora de ordem.
+  final Duration esperaPacotesAtrasados;
   final Duration tempoLimiteTara;
   final _amostras = StreamController<AmostraForca>.broadcast();
   final _estados = StreamController<EstadoEquipamento>.broadcast();
@@ -47,12 +53,17 @@ class FonteForcaBle implements FonteForca {
   late final StreamSubscription<Uint8List> _assinaturaEstados;
   EstadoEquipamento? _ultimoEstado;
   int _pacotesInvalidos = 0;
+  int _pacotesDescartadosAoIniciar = 0;
+  bool _descartandoPacotes = false;
   bool _adquirindo = false;
   Future<void>? _paradaDoEquipamento;
-  void Function()? _aoReceberPacote;
+  void Function()? _aoProgredir;
 
   EstadoEquipamento? get ultimoEstado => _ultimoEstado;
   int get pacotesInvalidos => _pacotesInvalidos;
+
+  /// Pacotes da aquisição anterior descartados no último [iniciar].
+  int get pacotesDescartadosAoIniciar => _pacotesDescartadosAoIniciar;
 
   @override
   Stream<AmostraForca> get amostras => _amostras.stream;
@@ -62,15 +73,26 @@ class FonteForcaBle implements FonteForca {
 
   /// Desliga o modo bruto, se estiver ligado, e espera o bit de aquisição em
   /// andamento; sem confirmação, envia STOP e lança [TimeoutException]. Se o
-  /// equipamento já estiver adquirindo, para a aquisição antes do START.
+  /// equipamento já estiver adquirindo, para e espera o fim da fila antes,
+  /// descartando os pacotes dela: só os enviados depois do START chegam.
   @override
   Future<void> iniciar() async {
     if (_adquirindo) return;
 
+    _pacotesDescartadosAoIniciar = 0;
     final estado = EstadoEquipamento.decodificar(await _conexao.lerEstado());
     _ultimoEstado = estado;
-    if (estado.aquisicaoEmAndamento) await _pararAquisicaoAnterior();
-    if (estado.modoBruto) await _enviar(_desligarModoBruto);
+    _descartandoPacotes = estado.aquisicaoEmAndamento;
+    try {
+      if (estado.aquisicaoEmAndamento) {
+        await _pararEAguardarFila(
+          'O equipamento não parou a aquisição anterior.',
+        );
+      }
+      if (estado.modoBruto) await _enviar(_desligarModoBruto);
+    } finally {
+      _descartandoPacotes = false;
+    }
 
     try {
       await _enviarEAguardar(
@@ -86,8 +108,9 @@ class FonteForcaBle implements FonteForca {
     _adquirindo = true;
   }
 
-  /// Conclui depois de [silencioParada] sem pacotes; lança [TimeoutException]
-  /// se os pacotes não pararem em [tempoLimiteParada].
+  /// Envia STOP e conclui quando o equipamento entregar o último pacote da
+  /// fila; lança [TimeoutException] só se ficar [tempoSemProgresso] sem pacote
+  /// nem Estado. Depois de uma parada pelo próprio equipamento, só espera ela.
   @override
   Future<void> parar() async {
     if (!_adquirindo) {
@@ -95,58 +118,37 @@ class FonteForcaBle implements FonteForca {
       return;
     }
     _adquirindo = false;
-    await _enviar(_stop);
-    await _aguardarSilencio();
+    await _pararEAguardarFila('O equipamento não terminou de entregar a fila.');
   }
 
-  /// STOP, silêncio dos pacotes e bit de aquisição desligado, nessa ordem de
-  /// espera; o bit pode ter desligado durante o silêncio.
-  Future<void> _pararAquisicaoAnterior() async {
-    final desligou = Completer<void>();
-    final assinatura = _estados.stream.listen((estado) {
-      if (!desligou.isCompleted && !estado.aquisicaoEmAndamento) {
-        desligou.complete();
-      }
-    });
-    try {
-      await _enviar(_stop);
-      await _aguardarSilencio();
-      await desligou.future.timeout(
-        tempoLimiteParada,
-        onTimeout: () => throw TimeoutException(
-          'O equipamento não parou a aquisição anterior.',
-          tempoLimiteParada,
-        ),
-      );
-    } finally {
-      await assinatura.cancel();
-    }
-  }
-
-  Future<void> _aguardarSilencio() async {
-    final silencio = Completer<void>();
-    Timer? temporizador;
-    void reiniciar() {
-      temporizador?.cancel();
-      temporizador = Timer(silencioParada, () {
-        if (!silencio.isCompleted) silencio.complete();
+  /// O bit de aquisição só desliga depois do último pacote da fila. Os Estados
+  /// são assinados antes do STOP para não perder um desligamento rápido.
+  Future<void> _pararEAguardarFila(String mensagem) async {
+    final fim = Completer<void>();
+    Timer? limite;
+    void reiniciarLimite() {
+      limite?.cancel();
+      limite = Timer(tempoSemProgresso, () {
+        if (!fim.isCompleted) {
+          fim.completeError(TimeoutException(mensagem, tempoSemProgresso));
+        }
       });
     }
 
-    _aoReceberPacote = reiniciar;
-    reiniciar();
+    final assinatura = _estados.stream.listen((estado) {
+      if (!fim.isCompleted && !estado.aquisicaoEmAndamento) fim.complete();
+    });
+    _aoProgredir = reiniciarLimite;
+    reiniciarLimite();
     try {
-      await silencio.future.timeout(
-        tempoLimiteParada,
-        onTimeout: () => throw TimeoutException(
-          'O equipamento não parou de enviar pacotes.',
-          tempoLimiteParada,
-        ),
-      );
+      await _enviar(_stop);
+      await fim.future;
     } finally {
-      temporizador?.cancel();
-      _aoReceberPacote = null;
+      limite?.cancel();
+      _aoProgredir = null;
+      await assinatura.cancel();
     }
+    await Future<void>.delayed(esperaPacotesAtrasados);
   }
 
   /// Espera o bit de tara ligar e depois desligar.
@@ -202,7 +204,11 @@ class FonteForcaBle implements FonteForca {
   }
 
   void _receberPacote(Uint8List pacote) {
-    _aoReceberPacote?.call();
+    _aoProgredir?.call();
+    if (_descartandoPacotes) {
+      _pacotesDescartadosAoIniciar++;
+      return;
+    }
     final List<AmostraForca> amostras;
     try {
       amostras = PacoteMedicao.decodificar(pacote);
@@ -220,6 +226,7 @@ class FonteForcaBle implements FonteForca {
     } on FormatException {
       return;
     }
+    _aoProgredir?.call();
     _ultimoEstado = estado;
     _estados.add(estado);
     if (_adquirindo && !estado.aquisicaoEmAndamento) {
@@ -228,14 +235,10 @@ class FonteForcaBle implements FonteForca {
     }
   }
 
-  /// Entrega os pacotes que ainda estão na fila e só então encerra o fluxo de
-  /// amostras com erro, para a medição terminar interrompida.
+  /// Com o bit desligado, a fila já foi entregue; depois da espera por pacotes
+  /// atrasados, encerra o fluxo de amostras com erro.
   Future<void> _encerrarParadaDoEquipamento() async {
-    try {
-      await _aguardarSilencio();
-    } on TimeoutException {
-      // Sem silêncio, a medição também termina: o bit já está desligado.
-    }
+    await Future<void>.delayed(esperaPacotesAtrasados);
     _paradaDoEquipamento = null;
     if (!_amostras.isClosed) {
       _amostras.addError(StateError('O equipamento parou a medição sozinho.'));
