@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samba_app/funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
@@ -168,6 +169,18 @@ void main() {
 
       expect(find.text('O Bluetooth está desligado.'), findsOneWidget);
       expect(gerenciador.estado, EstadoConexao.desconectado);
+    });
+
+    testWidgets('mostra o interruptor dos dados simulados na depuração', (
+      tester,
+    ) async {
+      await abrirPainel(tester, gerenciador);
+
+      // Os testes rodam no modo de depuração; na versão de entrega o
+      // interruptor some e o gerenciador recusa o modo simulado.
+      expect(kDebugMode, isTrue);
+      expect(find.text('Usar dados simulados'), findsOneWidget);
+      expect(find.byType(Switch), findsOneWidget);
     });
 
     testWidgets('o interruptor liga os dados simulados', (tester) async {
