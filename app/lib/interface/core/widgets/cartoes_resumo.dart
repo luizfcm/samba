@@ -7,9 +7,14 @@ import 'samba_metrica.dart';
 
 // Widget que exibe os cartões de resumo de uma sessão de medição.
 class CartoesResumo extends StatelessWidget {
-  const CartoesResumo({super.key, required this.resumo});
+  const CartoesResumo({
+    super.key,
+    required this.resumo,
+    required this.destaque,
+  });
 
   final ResumoSessao resumo;
+  final String destaque;
 
   @override
   Widget build(BuildContext context) {
@@ -18,8 +23,8 @@ class CartoesResumo extends StatelessWidget {
         cartoes: [
           SambaMetrica(
             titulo: 'Força de Pico',
-            valor: valorDestaque(r),
-            subtitulo: 'repetição de maior pico',
+            valor: destaque,
+            subtitulo: 'máximo da sessão',
           ),
           SambaMetrica(
             titulo: 'Média dos picos',
@@ -52,7 +57,7 @@ class CartoesResumo extends StatelessWidget {
         cartoes: [
           SambaMetrica(
             titulo: 'Altura do salto',
-            valor: valorDestaque(r),
+            valor: destaque,
             subtitulo: 'melhor de ${r.saltos} saltos',
           ),
           SambaMetrica(

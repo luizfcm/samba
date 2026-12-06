@@ -4,9 +4,14 @@ import 'package:fl_chart/fl_chart.dart';
 import 'nucleo/persistencia/banco_local.dart';
 
 class TelaGraficoSessao extends StatefulWidget {
-  const TelaGraficoSessao({super.key, required this.sessaoId});
+  const TelaGraficoSessao({
+    super.key,
+    required this.sessaoId,
+    required this.banco,
+  });
 
   final String sessaoId;
+  final BancoLocal banco;
 
   @override
   State<TelaGraficoSessao> createState() => _TelaGraficoSessaoState();
@@ -14,13 +19,15 @@ class TelaGraficoSessao extends StatefulWidget {
 
 class _TelaGraficoSessaoState extends State<TelaGraficoSessao> {
   late final Future<List<Map<String, Object?>>> _consulta;
+  late final String? _usuario;
 
   @override
   void initState() {
     super.initState();
 
     // Busca os dados da sessão no SQLite.
-    _consulta = BancoLocal.listarAmostrasDaSessao(widget.sessaoId);
+    _usuario = widget.banco.usuarioAtual();
+    _consulta = widget.banco.listarAmostrasDaSessao(widget.sessaoId);
   }
 
   @override
@@ -32,6 +39,9 @@ class _TelaGraficoSessaoState extends State<TelaGraficoSessao> {
         future: _consulta,
 
         builder: (context, snapshot) {
+          if (_usuario == null || widget.banco.usuarioAtual() != _usuario) {
+            return const Center(child: Text('Sessão indisponível.'));
+          }
           // Enquanto consulta o banco.
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());

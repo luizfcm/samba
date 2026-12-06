@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'funcionalidades/historico/aplicacao/historico_sessoes.dart';
 import 'funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import 'interface/core/app_colors.dart';
 import 'interface/views/criarconta_view.dart';
@@ -15,6 +16,9 @@ import 'interface/views/splash_view.dart';
 import 'interface/views/teste_view.dart';
 import 'nucleo/autenticacao/servico_autenticacao.dart';
 import 'nucleo/ble/conexao_equipamento_bluetooth.dart';
+import 'nucleo/persistencia/banco_local.dart';
+import 'nucleo/sincronizacao/servico_sincronizacao.dart';
+import 'nucleo/sincronizacao/sessoes_supabase.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,11 +40,7 @@ Future<void> main() async {
     );
     return;
   }
-  await Supabase.initialize(
-    url: url,
-    publishableKey: chave,
-    debug: false,
-  );
+  await Supabase.initialize(url: url, publishableKey: chave, debug: false);
   // Um único gerenciador para o app inteiro: as telas não falam com o
   // Bluetooth, só com ele.
   final gerenciador = GerenciadorEquipamento(
@@ -50,6 +50,13 @@ Future<void> main() async {
     AplicativoSamba(
       gerenciador: gerenciador,
       autenticacao: AutenticacaoSupabase(Supabase.instance.client.auth),
+      abrirSessoesRemotas: (usuario, conferir) => SessoesSupabase(
+        url: url,
+        chave: chave,
+        auth: Supabase.instance.client.auth,
+        usuario: usuario,
+        conferir: conferir,
+      ),
     ),
   );
 }
@@ -59,16 +66,27 @@ class AplicativoSamba extends StatefulWidget {
     super.key,
     required this.gerenciador,
     required this.autenticacao,
+    this.inicioAutenticado,
+    this.abrirSessoesRemotas,
   });
 
   final GerenciadorEquipamento gerenciador;
   final ServicoAutenticacao autenticacao;
+  final Widget Function(BancoLocal banco)? inicioAutenticado;
+  final SessoesRemotas Function(String, void Function())? abrirSessoesRemotas;
 
   @override
   State<AplicativoSamba> createState() => _AplicativoSambaState();
 }
 
 class _AplicativoSambaState extends State<AplicativoSamba> {
+  late final _banco = BancoLocal(
+    usuarioAtual: () => widget.autenticacao.usuarioAtual?.id,
+  );
+  late final _sincronizacao = switch (widget.abrirSessoesRemotas) {
+    final abrir? => ServicoSincronizacao(_banco, abrir),
+    null => null,
+  };
   bool _splashConcluida = false;
 
   @override
@@ -82,7 +100,9 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
     final gerenciador = widget.gerenciador;
     final usuario = autenticacao.usuarioAtual;
     Widget login(BuildContext _) => LoginView(autenticacao: autenticacao);
-    Widget home(BuildContext _) => HomeView(gerenciador: gerenciador);
+    Widget home(BuildContext _) =>
+        widget.inicioAutenticado?.call(_banco) ??
+        HomeView(gerenciador: gerenciador);
     WidgetBuilder proteger(WidgetBuilder tela) => (contexto) {
       if (!_splashConcluida || autenticacao.usuarioAtual == null) {
         return login(contexto);
@@ -120,9 +140,21 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
         '/': inicial,
         '/home': proteger(home),
         '/teste': proteger((_) => TesteView(gerenciador: gerenciador)),
-        '/medicao': proteger((_) => MedicaoView(gerenciador: gerenciador)),
-        '/resultado': proteger((_) => const ResultadoView()),
-        '/historico': proteger((_) => const HistoricoView()),
+        '/medicao': proteger(
+          (_) => MedicaoView(
+            gerenciador: gerenciador,
+            usuarioAtual: _banco.usuarioAtual,
+          ),
+        ),
+        '/resultado': proteger((_) => ResultadoView(banco: _banco)),
+        '/historico': proteger(
+          (_) => HistoricoView(
+            carregar: () => listarHistorico(_banco),
+            abrirSessao: (id) => carregarSessao(_banco, id),
+            usuarioAtual: _banco.usuarioAtual,
+            sincronizacao: _sincronizacao,
+          ),
+        ),
         '/perfil': proteger((_) {
           final conta = autenticacao.usuarioAtual!;
           final dados = conta.userMetadata;

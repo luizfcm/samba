@@ -1,5 +1,7 @@
 import '../../../nucleo/modelos/amostra_forca.dart';
+import '../../../nucleo/modelos/destaque_sessao.dart';
 import '../../../nucleo/persistencia/banco_local.dart';
+import '../../medicao/aplicacao/resumo_sessao.dart';
 import '../../medicao/dominio/exercicio.dart';
 import '../../medicao/dominio/sessao_medicao.dart';
 
@@ -8,13 +10,15 @@ class ItemHistorico {
     required this.id,
     required this.exercicio,
     required this.inicio,
-    required this.picoN,
+    required this.destaque,
+    this.sincronizado = false,
   });
 
   final String id;
   final Exercicio exercicio;
   final DateTime inicio;
-  final double? picoN;
+  final DestaqueSessao? destaque;
+  final bool sincronizado;
 
   factory ItemHistorico.deLinha(Map<String, Object?> linha) {
     final nome = linha['exercicio'] as String?;
@@ -29,35 +33,26 @@ class ItemHistorico {
       id: linha['id'] as String,
       exercicio: exercicio,
       inicio: inicio,
-      picoN: (linha['pico'] as num?)?.toDouble(),
+      destaque: DestaqueSessao.deLinha(linha),
+      sincronizado: linha['sincronizado'] == 1,
     );
   }
 }
 
-Future<List<ItemHistorico>> listarHistorico() async {
-  final db = await BancoLocal.abrir();
-  final linhas = await db.rawQuery('''
-    SELECT s.id, s.exercicio, s.inicio_utc, MAX(a.forca_n) AS pico
-    FROM sessoes s
-    LEFT JOIN amostras a ON a.sessao_id = s.id
-    GROUP BY s.id
-    ORDER BY s.inicio_utc DESC
-  ''');
+Future<List<ItemHistorico>> listarHistorico(BancoLocal banco) async {
+  final linhas = await banco.listarSessoes();
   return [for (final linha in linhas) ItemHistorico.deLinha(linha)];
 }
 
-Future<SessaoMedicao> carregarSessao(String id) async {
-  final db = await BancoLocal.abrir();
-  final sessoes = await db.query(
-    'sessoes',
-    where: 'id = ?',
-    whereArgs: [id],
-    limit: 1,
-  );
-  if (sessoes.isEmpty) throw StateError('Sessão não encontrada.');
+Future<SessaoMedicao> carregarSessao(BancoLocal banco, String id) async {
+  final usuario = banco.exigirUsuario();
+  final registro = await banco.buscarSessao(id);
+  banco.exigirUsuario(esperado: usuario);
+  if (registro == null) throw StateError('Sessão não encontrada.');
 
-  final item = ItemHistorico.deLinha(sessoes.first);
-  final linhas = await BancoLocal.listarAmostrasDaSessao(id);
+  final item = ItemHistorico.deLinha(registro);
+  final linhas = await banco.listarAmostrasDaSessao(id);
+  banco.exigirUsuario(esperado: usuario);
 
   final sessao = SessaoMedicao(exercicio: item.exercicio, inicio: item.inicio);
   for (final linha in linhas) {
@@ -76,5 +71,13 @@ Future<SessaoMedicao> carregarSessao(String id) async {
       ? 0
       : amostras.last.timestampUs - amostras.first.timestampUs;
   sessao.finalizar(termino: item.inicio.add(Duration(microseconds: duracaoUs)));
+  if (item.destaque == null) {
+    await banco.preencherDestaquePendente(
+      sessaoId: id,
+      usuarioDaSessao: usuario,
+      destaque: destaqueDoResumo(resumirSessao(sessao)),
+    );
+    banco.exigirUsuario(esperado: usuario);
+  }
   return sessao;
 }

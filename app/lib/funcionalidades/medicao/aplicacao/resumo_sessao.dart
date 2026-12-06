@@ -1,4 +1,5 @@
 import '../../../nucleo/modelos/amostra_forca.dart';
+import '../../../nucleo/modelos/destaque_sessao.dart';
 import '../dominio/exercicio.dart';
 import '../dominio/processador_isometria.dart';
 import '../dominio/processador_salto.dart';
@@ -133,9 +134,28 @@ ResumoSessao _resumirSalto(List<AmostraForca> amostras) {
 
 /// Maior pico em N na isometria e melhor altura em cm no salto; travessão
 /// quando não há valor.
-String valorDestaque(ResumoSessao resumo) => switch (resumo) {
-  ResumoIsometria(:final maiorPicoN) => '${maiorPicoN.round()} N',
-  ResumoSalto(melhorAlturaM: final alturaM?) =>
-    '${(alturaM * 100).toStringAsFixed(1).replaceAll('.', ',')} cm',
-  ResumoSalto() || ResumoNaoProcessado() => '—',
-};
+String valorDestaque(ResumoSessao resumo) =>
+    formatarDestaque(destaqueDoResumo(resumo));
+
+// Incrementar quando a definição do pico ou da altura persistidos mudar.
+const versaoMetricasAtual = 1;
+
+DestaqueSessao destaqueDoResumo(ResumoSessao resumo) => DestaqueSessao(
+  versao: versaoMetricasAtual,
+  picoForcaN: switch (resumo) {
+    ResumoIsometria(:final maiorPicoN) when maiorPicoN.isFinite => maiorPicoN,
+    _ => null,
+  },
+  melhorAlturaM: switch (resumo) {
+    ResumoSalto(melhorAlturaM: final altura?) when altura.isFinite => altura,
+    _ => null,
+  },
+);
+
+String formatarDestaque(DestaqueSessao? destaque) {
+  final pico = destaque?.picoForcaN;
+  if (pico != null) return '${pico.round()} N';
+  final altura = destaque?.melhorAlturaM;
+  if (altura == null) return '—';
+  return '${(altura * 100).toStringAsFixed(1).replaceAll('.', ',')} cm';
+}

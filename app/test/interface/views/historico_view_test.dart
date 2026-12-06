@@ -4,31 +4,32 @@ import 'package:samba_app/funcionalidades/historico/aplicacao/historico_sessoes.
 import 'package:samba_app/funcionalidades/medicao/dominio/exercicio.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/sessao_medicao.dart';
 import 'package:samba_app/interface/views/historico_view.dart';
+import 'package:samba_app/nucleo/modelos/destaque_sessao.dart';
 
 final _itens = [
   ItemHistorico(
     id: 'a',
     exercicio: Exercicio.salto,
     inicio: DateTime(2026, 10, 14, 18, 35),
-    picoN: 4756.4,
+    destaque: const DestaqueSessao(versao: 1, melhorAlturaM: 0.1962),
   ),
   ItemHistorico(
     id: 'b',
     exercicio: Exercicio.remada,
     inicio: DateTime(2026, 10, 12, 10, 15),
-    picoN: null,
+    destaque: null,
   ),
   ItemHistorico(
     id: 'c',
     exercicio: Exercicio.extensora,
     inicio: DateTime(2026, 10, 9, 16, 40),
-    picoN: 3100,
+    destaque: const DestaqueSessao(versao: 1, picoForcaN: 3100),
   ),
   ItemHistorico(
     id: 'd',
     exercicio: Exercicio.terra,
     inicio: DateTime(2026, 10, 8, 9, 0),
-    picoN: 2500,
+    destaque: const DestaqueSessao(versao: 1),
   ),
 ];
 
@@ -45,6 +46,7 @@ Widget app({
       },
     },
     home: HistoricoView(
+      usuarioAtual: () => 'atleta-a',
       carregar: carregar,
       abrirSessao:
           abrirSessao ??
@@ -55,7 +57,9 @@ Widget app({
 
 void main() {
   group('HistoricoView', () {
-    testWidgets('lista os treinos com data e pico em N', (tester) async {
+    testWidgets('lista pico em N, salto em cm e destaca valores ausentes', (
+      tester,
+    ) async {
       await tester.pumpWidget(app(carregar: () async => _itens));
       await tester.pumpAndSettle();
 
@@ -64,6 +68,9 @@ void main() {
       expect(find.text('Remada'), findsOneWidget);
       expect(find.text('Extensora'), findsOneWidget);
       expect(find.text('Levantamento Terra'), findsOneWidget);
+      expect(find.text('19,6 cm'), findsOneWidget);
+      expect(find.text('3100 N'), findsOneWidget);
+      expect(find.text('—'), findsNWidgets(2));
     });
 
     testWidgets('mostra estado vazio', (tester) async {
@@ -119,6 +126,7 @@ void main() {
       final mapa = argumentos as Map;
       expect(mapa['sessao'], same(sessao));
       expect(mapa['somenteLeitura'], true);
+      expect(mapa['destaque'], same(_itens.first.destaque));
     });
 
     testWidgets('avisa quando não consegue abrir o treino', (tester) async {

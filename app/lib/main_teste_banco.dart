@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
+import 'funcionalidades/medicao/aplicacao/resumo_sessao.dart';
+import 'funcionalidades/medicao/dominio/exercicio.dart';
+import 'funcionalidades/medicao/dominio/sessao_medicao.dart';
+import 'main.dart' show AplicativoSamba;
 import 'nucleo/aquisicao/fonte_forca_simulada.dart';
+import 'nucleo/autenticacao/servico_autenticacao.dart';
+import 'nucleo/ble/conexao_equipamento_bluetooth.dart';
 import 'nucleo/persistencia/banco_local.dart';
 import 'tela_grafico_sessao.dart';
 import 'nucleo/aquisicao/series_simuladas.dart';
@@ -27,9 +34,10 @@ Future<void> main() async {
   debugPrint('TESTE: Supabase inicializado');
 
   runApp(
-    const MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: TelaTesteBanco(),
+    AplicativoSamba(
+      autenticacao: AutenticacaoSupabase(Supabase.instance.client.auth),
+      gerenciador: GerenciadorEquipamento(conector: const ConectorBluetooth()),
+      inicioAutenticado: (banco) => TelaTesteBanco(banco: banco),
     ),
   );
 
@@ -41,15 +49,21 @@ Future<void> main() async {
 }
 
 class TelaTesteBanco extends StatefulWidget {
-  const TelaTesteBanco({super.key});
+  const TelaTesteBanco({super.key, required this.banco});
+
+  final BancoLocal banco;
 
   @override
   State<TelaTesteBanco> createState() => _TelaTesteBancoState();
 }
 
 class _TelaTesteBancoState extends State<TelaTesteBanco> {
+  late final String? _usuarioDaTela = widget.banco.usuarioAtual();
+  bool get _contaConfere =>
+      _usuarioDaTela != null && _usuarioDaTela == widget.banco.usuarioAtual();
+
   Future<void> _testarSupabase() async {
-    if (_ocupado) return;
+    if (_ocupado || !_contaConfere) return;
 
     setState(() {
       _ocupado = true;
@@ -57,9 +71,12 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
     });
 
     try {
-      final resposta = await TesteSupabase.enviarUltimaSessao();
+      final resposta = await TesteSupabase.enviarUltimaSessao(
+        widget.banco,
+        Supabase.instance.client,
+      );
 
-      if (!mounted) return;
+      if (!mounted || !_contaConfere) return;
 
       setState(() {
         _mensagem = resposta;
@@ -91,17 +108,22 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
   }
 
   Future<void> _carregarSessoes() async {
-    final registros = await BancoLocal.listarSessoes();
-
-    if (!mounted) return;
-
-    setState(() {
-      _sessoes = registros;
-    });
+    if (!_contaConfere) return;
+    try {
+      final registros = await widget.banco.listarSessoes();
+      if (mounted && _contaConfere) setState(() => _sessoes = registros);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _sessoes = [];
+          _mensagem = 'Não foi possível carregar as sessões.';
+        });
+      }
+    }
   }
 
   Future<void> _executarTeste() async {
-    if (_ocupado) return;
+    if (_ocupado || !_contaConfere) return;
 
     setState(() {
       _ocupado = true;
@@ -118,6 +140,7 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
     final fonte = FonteForcaSimulada(forcasN: serieCompleta);
 
     try {
+      final usuario = widget.banco.exigirUsuario(esperado: _usuarioDaTela);
       // Prepara a escuta antes de iniciar o simulador.
       final coleta = fonte.amostras
           .take(quantidadeEsperada)
@@ -137,24 +160,35 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
 
       await fonte.parar();
 
+      if (!mounted || !_contaConfere) return;
+      final sessao = SessaoMedicao(
+        exercicio: Exercicio.remada,
+        inicio: inicioUtc,
+      );
+      for (final amostra in amostras) {
+        sessao.adicionarAmostra(amostra);
+      }
+      final destaque = destaqueDoResumo(resumirSessao(sessao));
+
       // Mede o tempo da gravação no SQLite.
       final cronometro = Stopwatch()..start();
-
-      final sessaoId = await BancoLocal.salvarSessao(
+      final sessaoId = await widget.banco.salvarSessao(
+        usuarioDaMedicao: usuario,
         exercicio: 'remada',
         inicioUtc: inicioUtc,
         frequenciaHz: 1000,
         amostras: amostras,
+        destaque: destaque,
       );
 
       cronometro.stop();
 
       // Verifica quantas amostras foram realmente salvas.
-      final quantidadeSalva = await BancoLocal.contarAmostras(sessaoId);
+      final quantidadeSalva = await widget.banco.contarAmostras(sessaoId);
 
       await _carregarSessoes();
 
-      if (!mounted) return;
+      if (!mounted || !_contaConfere) return;
 
       setState(() {
         _mensagem =
@@ -184,6 +218,7 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
 
   @override
   Widget build(BuildContext context) {
+    final sessoes = _contaConfere ? _sessoes : const <Map<String, Object?>>[];
     return Scaffold(
       appBar: AppBar(title: const Text('SAMBA - Teste SQLite')),
       body: Padding(
@@ -217,7 +252,7 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
             const Divider(height: 32),
 
             Text(
-              'Sessões salvas: ${_sessoes.length}',
+              'Sessões salvas: ${sessoes.length}',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
@@ -225,9 +260,9 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
 
             Expanded(
               child: ListView.builder(
-                itemCount: _sessoes.length,
+                itemCount: sessoes.length,
                 itemBuilder: (context, index) {
-                  final sessao = _sessoes[index];
+                  final sessao = sessoes[index];
 
                   return Card(
                     child: ListTile(
@@ -239,12 +274,15 @@ class _TelaTesteBancoState extends State<TelaTesteBanco> {
                       isThreeLine: true,
 
                       onTap: () {
+                        if (!_contaConfere) return;
                         final id = sessao['id'] as String;
 
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (context) =>
-                                TelaGraficoSessao(sessaoId: id),
+                            builder: (context) => TelaGraficoSessao(
+                              sessaoId: id,
+                              banco: widget.banco,
+                            ),
                           ),
                         );
                       },

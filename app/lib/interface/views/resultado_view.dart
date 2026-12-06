@@ -11,6 +11,7 @@ import '../../funcionalidades/medicao/aplicacao/resumo_sessao.dart';
 import '../../funcionalidades/medicao/dominio/exercicio.dart';
 import '../../funcionalidades/medicao/dominio/sessao_medicao.dart';
 
+import '../../nucleo/modelos/destaque_sessao.dart';
 import '../../nucleo/persistencia/banco_local.dart';
 
 import '../core/app_colors.dart';
@@ -21,7 +22,9 @@ import '../core/widgets/samba_pagina.dart';
 import '../core/widgets/avisos_equipamento.dart';
 
 class ResultadoView extends StatefulWidget {
-  const ResultadoView({super.key});
+  const ResultadoView({super.key, required this.banco});
+
+  final BancoLocal banco;
 
   @override
   State<ResultadoView> createState() => _ResultadoViewState();
@@ -29,6 +32,7 @@ class ResultadoView extends StatefulWidget {
 
 class _ResultadoViewState extends State<ResultadoView> {
   SessaoMedicao? _sessao;
+  String? _usuarioDaSessao;
   double? _forcaAlvoN;
   bool _somenteLeitura = false;
 
@@ -40,6 +44,7 @@ class _ResultadoViewState extends State<ResultadoView> {
 
   List<FlSpot> _pontosCurva = const [];
   ResumoSessao _resumo = const ResumoNaoProcessado('Sem dados.');
+  DestaqueSessao? _destaque;
   bool _inicializado = false;
   bool _salvando = false;
   bool _exportando = false;
@@ -55,18 +60,18 @@ class _ResultadoViewState extends State<ResultadoView> {
 
     if (args is Map<String, dynamic>) {
       sessao = args['sessao'] as SessaoMedicao?;
+      _usuarioDaSessao = args['usuarioDaSessao'] as String?;
       _forcaAlvoN = args['forcaAlvoN'] as double?;
       _somenteLeitura = args['somenteLeitura'] == true;
+      if (_somenteLeitura) _destaque = args['destaque'] as DestaqueSessao?;
       _amostrasSaturadas = args['amostrasSaturadas'] as int? ?? 0;
       _amostrasComErroAdc = args['amostrasComErroAdc'] as int? ?? 0;
       _semCalibracao = args['semCalibracao'] == true;
       _motivoInterrupcao = args['motivoInterrupcao'] as String?;
       _avisoFinalizacao = args['avisoFinalizacao'] as String?;
-    } else if (args is SessaoMedicao) {
-      sessao = args;
     }
 
-    if (sessao == null) return;
+    if (sessao == null || !_contaConfere) return;
 
     _sessao = sessao;
     _pontosCurva = [
@@ -74,6 +79,17 @@ class _ResultadoViewState extends State<ResultadoView> {
         FlSpot(ponto.tempoS, ponto.forcaN),
     ];
     _resumo = resumirSessao(sessao);
+    _destaque ??= destaqueDoResumo(_resumo);
+  }
+
+  bool get _contaConfere =>
+      _usuarioDaSessao != null &&
+      _usuarioDaSessao == widget.banco.usuarioAtual();
+
+  void _conferirConta() {
+    if (!mounted || !_contaConfere) {
+      throw StateError('A sessão não pertence à conta atual.');
+    }
   }
 
   String _nomeExercicio(Exercicio exercicio) => switch (exercicio) {
@@ -89,15 +105,18 @@ class _ResultadoViewState extends State<ResultadoView> {
 
     setState(() => _exportando = true);
     try {
-      final caminho = await gravarCsvSessao(
-        sessao,
-        await getTemporaryDirectory(),
-      );
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(caminho, mimeType: 'text/csv')],
-          text: 'Dados brutos - SAMBA',
-        ),
+      await exportarCsvAutorizado(
+        sessao: sessao,
+        conferirConta: _conferirConta,
+        pastaTemporaria: getTemporaryDirectory,
+        compartilhar: (caminho) async {
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(caminho, mimeType: 'text/csv')],
+              text: 'Dados brutos - SAMBA',
+            ),
+          );
+        },
       );
     } catch (_) {
       if (!mounted) return;
@@ -111,16 +130,19 @@ class _ResultadoViewState extends State<ResultadoView> {
 
   Future<void> _salvar() async {
     final sessao = _sessao;
-    if (sessao == null || _salvando) return;
+    if (sessao == null || _salvando || _somenteLeitura) return;
 
     setState(() => _salvando = true);
     final amostras = sessao.amostras;
     try {
-      await BancoLocal.salvarSessao(
+      _conferirConta();
+      await widget.banco.salvarSessao(
+        usuarioDaMedicao: _usuarioDaSessao!,
         exercicio: sessao.exercicio.name,
         inicioUtc: sessao.inicio,
         frequenciaHz: frequenciaMediaHz(amostras),
         amostras: amostras,
+        destaque: _destaque!,
       );
     } catch (_) {
       if (!mounted) return;
@@ -131,7 +153,7 @@ class _ResultadoViewState extends State<ResultadoView> {
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || !_contaConfere) return;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Treino salvo com sucesso!')));
@@ -194,7 +216,7 @@ class _ResultadoViewState extends State<ResultadoView> {
 
   @override
   Widget build(BuildContext context) {
-    final sessao = _sessao;
+    final sessao = _contaConfere ? _sessao : null;
 
     return PopScope(
       canPop: _somenteLeitura,
@@ -231,7 +253,10 @@ class _ResultadoViewState extends State<ResultadoView> {
                             motivoInterrupcao: _motivoInterrupcao,
                             avisoFinalizacao: _avisoFinalizacao,
                           ),
-                          CartoesResumo(resumo: _resumo),
+                          CartoesResumo(
+                            resumo: _resumo,
+                            destaque: formatarDestaque(_destaque),
+                          ),
                         ],
                       ),
                     ),

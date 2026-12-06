@@ -1,4 +1,10 @@
 class AmostraForca {
+  factory AmostraForca.deLinha(Map<String, Object?> linha) => AmostraForca(
+    sequencia: linha['sequencia'] as int,
+    timestampUs: linha['timestamp_us'] as int,
+    forcaN: (linha['forca_n'] as num).toDouble(),
+    status: linha['status'] as int,
+  );
   const AmostraForca({
     required this.sequencia,
     required this.timestampUs,
