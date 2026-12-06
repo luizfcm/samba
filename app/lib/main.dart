@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
 import 'interface/core/app_colors.dart';
+import 'interface/views/criarconta_view.dart';
+import 'interface/views/esquecisenha_view.dart';
 import 'interface/views/historico_view.dart';
 import 'interface/views/home_view.dart';
 import 'interface/views/login_view.dart';
@@ -12,26 +13,13 @@ import 'interface/views/perfil_view.dart';
 import 'interface/views/resultado_view.dart';
 import 'interface/views/splash_view.dart';
 import 'interface/views/teste_view.dart';
-import 'interface/views/criarconta_view.dart';
-import 'interface/views/esquecisenha_view.dart';
 import 'nucleo/autenticacao/servico_autenticacao.dart';
-import 'nucleo/autenticacao/diagnostico_cadastro.dart';
 import 'nucleo/ble/conexao_equipamento_bluetooth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const url = String.fromEnvironment('SUPABASE_URL');
   const chave = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-  if (diagnosticoCadastroAtivo) {
-    final destino = Uri.tryParse(url);
-    registrarCadastro(
-      'Configuração: urlPresente=${url.isNotEmpty} '
-      'urlHttpsComHost=${destino?.scheme == 'https' && destino!.hasAuthority && destino.host.isNotEmpty} '
-      'chavePresente=${chave.isNotEmpty} '
-      'prefixoPublishable=${chave.startsWith('sb_publishable_')} '
-      'espacosExternos=${url != url.trim() || chave != chave.trim()}',
-    );
-  }
   if (url.isEmpty || chave.isEmpty) {
     runApp(
       const MaterialApp(
@@ -51,12 +39,8 @@ Future<void> main() async {
   await Supabase.initialize(
     url: url,
     publishableKey: chave,
-    httpClient: diagnosticoCadastroAtivo
-        ? ClienteDiagnosticoCadastro(http.Client())
-        : null,
-    debug: diagnosticoCadastroAtivo ? false : null,
+    debug: false,
   );
-  registrarCadastro('Supabase inicializado');
   // Um único gerenciador para o app inteiro: as telas não falam com o
   // Bluetooth, só com ele.
   final gerenciador = GerenciadorEquipamento(

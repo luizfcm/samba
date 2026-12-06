@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../nucleo/autenticacao/diagnostico_cadastro.dart';
 import '../core/app_colors.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_campo.dart';
@@ -55,18 +54,13 @@ class _InfoViewState extends State<InfoView> {
 
   Future<void> _concluirCadastro() async {
     if (_salvando) return;
-    registrarCadastro('Segunda tela: tentativa de cadastro');
     final erro = _validar();
     setState(() => _erro = erro);
-    if (erro != null) {
-      registrarCadastro('Segunda tela: validação local bloqueou o cadastro');
-      return;
-    }
+    if (erro != null) return;
 
     setState(() => _salvando = true);
 
     final nascimento = _nascimentoController.text.trim();
-    var fase = 'preparação dos dados';
     try {
       final dadosAtleta = {
         'peso_kg': double.parse(
@@ -77,9 +71,7 @@ class _InfoViewState extends State<InfoView> {
         ),
         if (nascimento.isNotEmpty) 'nascimento': nascimento,
       };
-      fase = 'chamada ao serviço';
       final sessaoIniciada = await widget.aoConcluir(dadosAtleta);
-      fase = 'interface após retorno do serviço';
       if (!mounted || sessaoIniciada) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -91,17 +83,13 @@ class _InfoViewState extends State<InfoView> {
       );
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on AuthException catch (erro) {
-      registrarCadastro('Segunda tela: falha na fase $fase');
       _mostrarErro(switch (erro.code) {
         'weak_password' => 'Escolha uma senha mais forte e tente novamente.',
         'user_already_exists' ||
         'email_exists' => 'Já existe uma conta com este e-mail.',
         _ => 'Não foi possível concluir o cadastro. Tente novamente.',
       });
-    } catch (erro) {
-      registrarCadastro(
-        'Segunda tela: falha na fase $fase tipo=${erro.runtimeType}',
-      );
+    } catch (_) {
       _mostrarErro(
         'Não foi possível concluir o cadastro. Verifique sua conexão.',
       );
