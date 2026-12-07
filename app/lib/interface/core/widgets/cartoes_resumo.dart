@@ -5,6 +5,9 @@ import '../app_colors.dart';
 import '../formatacao.dart';
 import 'samba_metrica.dart';
 
+String _saltos(int quantidade) =>
+    quantidade == 1 ? '1 salto' : '$quantidade saltos';
+
 // Widget que exibe os cartões de resumo de uma sessão de medição.
 class CartoesResumo extends StatelessWidget {
   const CartoesResumo({
@@ -58,12 +61,12 @@ class CartoesResumo extends StatelessWidget {
           SambaMetrica(
             titulo: 'Altura do salto',
             valor: destaque,
-            subtitulo: 'melhor de ${r.saltos} saltos',
+            subtitulo: 'melhor de ${_saltos(r.saltos)}',
           ),
           SambaMetrica(
             titulo: 'Altura média',
             valor: formatarAlturaCm(r.alturaMediaM),
-            subtitulo: 'média de ${r.saltos} saltos',
+            subtitulo: 'média de ${_saltos(r.saltos)}',
           ),
           SambaMetrica(
             titulo: 'Velocidade de decolagem',

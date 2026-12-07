@@ -8,10 +8,11 @@ const _semMassa = 'informe sua massa corporal no perfil';
 ResumoSalto _salto({
   double? melhorAlturaM = 0.352,
   double? potenciaEstimadaW = 3450.4,
+  int saltos = 3,
 }) => ResumoSalto(
   melhorAlturaM: melhorAlturaM,
   alturaMediaM: 0.331,
-  saltos: 3,
+  saltos: saltos,
   massaKg: 72.4,
   indiceFadigaPercentual: 6.2,
   tempoVooS: 0.536,
@@ -58,6 +59,18 @@ void main() {
       expect(find.text('6,2 %'), findsOneWidget);
       expect(find.text('Tempo de voo'), findsOneWidget);
       expect(find.text('0,54 s'), findsOneWidget);
+    });
+
+    testWidgets('usa o singular com um salto e o plural com mais', (
+      tester,
+    ) async {
+      await _mostrar(tester, _salto(saltos: 1));
+      expect(find.text('melhor de 1 salto'), findsOneWidget);
+      expect(find.text('média de 1 salto'), findsOneWidget);
+
+      await _mostrar(tester, _salto(saltos: 2));
+      expect(find.text('melhor de 2 saltos'), findsOneWidget);
+      expect(find.text('média de 2 saltos'), findsOneWidget);
     });
 
     testWidgets('não mostra as métricas que dependem da força', (tester) async {
