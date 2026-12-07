@@ -4,16 +4,18 @@ Aplicativo Flutter do SAMBA para Android, identificado pelo pacote Dart `samba_a
 
 ## O que o app faz
 
+- **Conta:** o uso exige login. O cadastro pede nome, e-mail, senha, peso e altura, que ficam na conta do Supabase e aparecem no perfil.
 - **Conexão com a plataforma:** busca o equipamento pelo Bluetooth, conecta, tara e mostra o estado e a carga da bateria.
 - **Exercícios:** remada e extensora são processadas como isometria (pico, média dos picos, RFD, força sustentada e variabilidade); o salto vertical, pelo tempo de voo.
 - **Medição:** curva de força ao vivo, com força-alvo opcional.
 - **Resultado:** gráfico da sessão, cartões de métricas e avisos de saturação, erro no conversor, calibração e medição interrompida.
-- **Histórico:** as sessões salvas ficam no aparelho, em SQLite, e voltam a abrir na tela de resultado.
+- **Histórico:** as sessões salvas ficam no aparelho, em SQLite, separadas por conta, e voltam a abrir na tela de resultado.
+- **Sincronização:** em Histórico, o botão "Sincronizar agora" envia ao Supabase as sessões ainda não enviadas e recupera as da mesma conta que faltam no aparelho. Salvar não depende da rede.
 - **Exportação:** o CSV da sessão sai pela janela de compartilhamento do Android.
 
 ## Organização
 
-- `lib/nucleo/`: aquisição (fonte do equipamento e fonte simulada), protocolo BLE v2, conexão Bluetooth, modelos e banco local.
+- `lib/nucleo/`: aquisição (fonte do equipamento e fonte simulada), protocolo BLE v2, conexão Bluetooth, modelos, banco local, autenticação e sincronização com o Supabase.
 - `lib/funcionalidades/`: domínio (métricas, processadores da isometria e do salto, sessão) e aplicação (controlador da medição, gerenciador do equipamento, resumo, CSV e histórico).
 - `lib/interface/`: telas e componentes visuais.
 - `test/`: acompanha a organização de `lib/`; `test/dados_reais/` guarda coletas reais de salto.
@@ -28,15 +30,26 @@ O modo de dados simulados, para demonstrar o app sem o equipamento, só existe n
 
 A altura do salto, a altura média e o índice de fadiga vêm só do tempo de voo, porque a força absoluta medida pela plataforma ainda não é confiável. As métricas que dependem da força (massa, potência, impulso e frenagem) só aparecem quando a altura calculada pela força confere com a do voo; caso contrário, a tela de resultado mostra um aviso e as oculta. As coletas reais usadas como referência estão em `test/dados_reais/`, e as fórmulas, em [Métricas de força](../docs/metrics.md).
 
+## Conta e Supabase
+
+O app exige login. Sem as chaves do Supabase, ele abre só uma tela pedindo a configuração.
+
+Copie `supabase.exemplo.json` para `supabase.json`, nesta pasta, e preencha com a URL e a chave publicável do projeto. O `supabase.json` fica fora do controle de versão.
+
+```sh
+cd app
+flutter run --dart-define-from-file=supabase.json
+```
+
+O que precisa estar publicado no Supabase (tabela, bucket e função) está em [Sincronização com o Supabase](../docs/sincronizacao_supabase.md).
+
 ## Build de release
 
 ```sh
 cd app
-flutter build apk --release
+flutter build apk --release --dart-define-from-file=supabase.json
 ```
 
 O APK fica em `app/build/app/outputs/flutter-apk/app-release.apk`.
-
-Configuração da conta: a completar.
 
 As instruções de execução e validação estão no [README do projeto](../README.md).
