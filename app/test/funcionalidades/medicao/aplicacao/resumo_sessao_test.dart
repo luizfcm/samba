@@ -57,6 +57,43 @@ void main() {
       expect(salto.saltosComForcaInconsistente, 0);
     });
 
+    test('traz o voo, a velocidade e a potência estimada do melhor salto', () {
+      final resumo = resumirSessao(
+        criarSessao(Exercicio.salto, gerarSerieSalto(ruidoN: 0)),
+        massaCorporalKg: 75,
+      ) as ResumoSalto;
+
+      expect(resumo.tempoVooS, closeTo(0.4, 1e-9));
+      // v = g × t / 2 = 9,81 × 0,4 / 2.
+      expect(resumo.velocidadeDecolagemMs, closeTo(1.962, 1e-9));
+      // h = 19,62 cm: 60,7 × 19,62 + 45,3 × 75 − 2055.
+      expect(resumo.potenciaEstimadaW, closeTo(2533.434, 1e-6));
+    });
+
+    test('deixa a potência estimada nula sem massa informada válida', () {
+      final sessao = criarSessao(Exercicio.salto, gerarSerieSalto(ruidoN: 0));
+
+      for (final massaKg in [null, 0.0, -75.0, double.nan]) {
+        final resumo =
+            resumirSessao(sessao, massaCorporalKg: massaKg) as ResumoSalto;
+
+        expect(resumo.potenciaEstimadaW, isNull, reason: '$massaKg');
+        expect(resumo.tempoVooS, isNotNull);
+      }
+    });
+
+    test('deixa as métricas do voo nulas sem saltos', () {
+      final resumo = resumirSessao(
+        criarSessao(Exercicio.salto, List.filled(3000, 735.75)),
+        massaCorporalKg: 75,
+      ) as ResumoSalto;
+
+      expect(resumo.saltos, 0);
+      expect(resumo.tempoVooS, isNull);
+      expect(resumo.velocidadeDecolagemMs, isNull);
+      expect(resumo.potenciaEstimadaW, isNull);
+    });
+
     test('conta os saltos com a força inconsistente', () {
       final forcasN = gerarSerieSalto(saltos: 2, ruidoN: 0);
       // 60 N a mais na propulsão do segundo salto, de 8,6 a 8,9 s.
