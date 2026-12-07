@@ -135,7 +135,7 @@ void main() {
       expect(find.byType(SambaMetrica), findsAtLeastNWidgets(4));
     });
 
-    testWidgets('mostra as métricas de força quando ela bate com o voo', (
+    testWidgets('mostra as métricas do voo quando a força bate com ele', (
       tester,
     ) async {
       await abrirResultado(
@@ -143,10 +143,14 @@ void main() {
         criarSessao(Exercicio.salto, gerarSerieSalto(saltos: 2, ruidoN: 0)),
       );
 
-      for (final titulo in [...metricasDoVoo, ...metricasDaForca]) {
+      for (final titulo in metricasDoVoo) {
         expect(find.text(titulo), findsOneWidget, reason: titulo);
       }
-      expect(find.text('medida parada antes dos saltos'), findsOneWidget);
+      // As métricas que dependem da força ficam fora por enquanto, mesmo
+      // quando ela bate com o voo.
+      for (final titulo in metricasDaForca) {
+        expect(find.text(titulo), findsNothing, reason: titulo);
+      }
       expect(find.textContaining('não bateu com o tempo de voo'), findsNothing);
     });
 
@@ -175,8 +179,17 @@ void main() {
   });
 }
 
-const metricasDoVoo = ['Altura do salto', 'Altura média', 'Índice de fadiga'];
+const metricasDoVoo = [
+  'Altura do salto',
+  'Altura média',
+  'Velocidade de decolagem',
+  'Potência estimada',
+  'Índice de fadiga',
+  'Tempo de voo',
+];
 
+/// Cartões escondidos por enquanto: o resultado mostra só o que vem do tempo
+/// de voo.
 const metricasDaForca = [
   'Massa corporal',
   'Potência média concêntrica',
