@@ -23,6 +23,9 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 
+# Chaves do Supabase
+app/supabase.json
+
 # Firmware (capturas locais)
 firmware/**/*.csv
 firmware/**/*.png
