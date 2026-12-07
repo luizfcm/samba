@@ -52,29 +52,31 @@ class ResultadoSaltoIndividual {
     required List<PontoSalto> pontos,
   }) : pontos = List.unmodifiable(pontos);
 
-  /// Do repouso logo antes deste salto; é a usada na integração.
-  final double massaKg;
+  /// Do repouso logo antes deste salto; é a usada na integração. Sem esse
+  /// repouso, só o voo é medido: a massa e as demais métricas da força ficam
+  /// nulas, os pontos ficam vazios e a força não é consistente.
+  final double? massaKg;
 
-  /// Falso quando a altura pela velocidade se afasta demais da altura pelo voo:
-  /// as métricas da força não são confiáveis, e as do tempo de voo não mudam.
+  /// Falso quando a altura pela velocidade se afasta demais da altura pelo voo
+  /// ou quando não há força medida: as métricas do tempo de voo não mudam.
   final bool forcaConsistente;
-  final double inicioS;
+  final double? inicioS;
   final double decolagemS;
   final double aterrissagemS;
   final double tempoVooS;
-  final double velocidadeDecolagemMs;
-  final double potenciaMaximaW;
-  final double forcaMaximaN;
+  final double? velocidadeDecolagemMs;
+  final double? potenciaMaximaW;
+  final double? forcaMaximaN;
 
-  /// Nulos sem contramovimento: a velocidade não fica negativa ou não volta a
-  /// zero antes da decolagem.
+  /// Nulos também sem contramovimento: a velocidade não fica negativa ou não
+  /// volta a zero antes da decolagem.
   final double? velocidadeMinimaMs;
   final double? tempoFrenagemS;
   final double? impulsoExcentricoNs;
   final double? rfdFrenagemNPorS;
 
-  final double impulsoConcentricoNs;
-  final double forcaMaximaConcentricaN;
+  final double? impulsoConcentricoNs;
+  final double? forcaMaximaConcentricaN;
 
   /// Nula se a propulsão tiver uma amostra só.
   final double? potenciaMediaConcentricaW;
@@ -87,8 +89,10 @@ class ResultadoSaltoIndividual {
   /// Pelo tempo de voo, sem depender da força; [velocidadeDecolagemMs] vem da
   /// integração da força.
   double get velocidadeDecolagemVooMs => _gravidadeMs2 * tempoVooS / 2;
-  double get alturaVelocidadeM =>
-      velocidadeDecolagemMs * velocidadeDecolagemMs / (2 * _gravidadeMs2);
+  double? get alturaVelocidadeM => switch (velocidadeDecolagemMs) {
+    final velocidadeMs? => velocidadeMs * velocidadeMs / (2 * _gravidadeMs2),
+    null => null,
+  };
 }
 
 class ResultadoSalto {
@@ -97,8 +101,9 @@ class ResultadoSalto {
     required List<ResultadoSaltoIndividual> saltos,
   }) : saltos = List.unmodifiable(saltos);
 
-  /// Mediana das massas dos saltos; sem saltos, a do primeiro repouso estável.
-  /// Nula quando não há repouso com a pessoa parada; então não há saltos.
+  /// Mediana das massas dos saltos com repouso antes; sem nenhum, a do
+  /// primeiro repouso estável. Nula quando não há repouso com a pessoa
+  /// parada; então não há saltos.
   final double? massaKg;
   final List<ResultadoSaltoIndividual> saltos;
 
@@ -141,6 +146,7 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     this.duracaoMinimaVooUs = 100000,
     this.duracaoMaximaVooUs = 1000000,
     this.duracaoConfirmacaoAterrissagemUs = 20000,
+    this.duracaoMinimaContatoUs = 100000,
     this.desviosInicioMovimento = 5,
     this.antecedenciaIntegracaoUs = 30000,
     this.diferencaMaximaAlturasPercentual = 15,
@@ -163,6 +169,12 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   /// tempo; a vibração da plataforma no voo cruza o limite por instantes.
   final int duracaoConfirmacaoAterrissagemUs;
 
+  /// Um contato mais curto entre dois voos é vibração da plataforma, não um
+  /// apoio entre saltos: os dois viram um voo só. O trecho depois do contato
+  /// precisa durar [duracaoMinimaVooUs], para não unir o rebote logo após a
+  /// aterrissagem.
+  final int duracaoMinimaContatoUs;
+
   /// O movimento começa quando a força se afasta do peso mais que esse número
   /// de desvios padrão da janela do peso (Owen et al., 2014).
   final double desviosInicioMovimento;
@@ -172,9 +184,9 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   /// porcentagem da altura pelo voo, para a força do salto ser consistente.
   final double diferencaMaximaAlturasPercentual;
 
-  /// Sem um repouso estável na série, o resultado vem vazio. Cada salto usa o
-  /// peso do último repouso estável antes dele; sem esse repouso, é ignorado.
-  /// O mapa de parâmetros não é usado.
+  /// Sem um repouso estável na série, o resultado vem vazio. Todo voo vira um
+  /// salto; a força só é medida com o peso do último repouso estável antes
+  /// dele. O mapa de parâmetros não é usado.
   @override
   ResultadoSalto processar({
     required List<AmostraForca> amostras,
@@ -187,6 +199,7 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
     }
 
     final saltos = <ResultadoSaltoIndividual>[];
+    final massasKg = <double>[];
     var limite = 0;
     for (final (decolagem, aterrissagem) in _encontrarVoos(
       amostras,
@@ -195,25 +208,53 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
       final busca = limite;
       limite = aterrissagem;
       final janela = _ultimaJanelaEstavel(amostras, busca, decolagem);
-      if (janela == null) continue;
+      if (janela == null) {
+        saltos.add(_somenteVoo(amostras, decolagem, aterrissagem));
+        continue;
+      }
       final repouso = _repousoAntesDoMovimento(amostras, janela, decolagem);
       final inicio = _inicioIntegracao(amostras, repouso.movimento, busca);
+      final massaKg = repouso.pesoN / _gravidadeMs2;
+      massasKg.add(massaKg);
       saltos.add(
-        _processarSalto(
-          amostras,
-          repouso.pesoN / _gravidadeMs2,
-          inicio,
-          decolagem,
-          aterrissagem,
-        ),
+        _processarSalto(amostras, massaKg, inicio, decolagem, aterrissagem),
       );
     }
 
     return ResultadoSalto(
-      massaKg: saltos.isEmpty
+      massaKg: massasKg.isEmpty
           ? primeiro.mediaN / _gravidadeMs2
-          : _mediana([for (final salto in saltos) salto.massaKg]),
+          : _mediana(massasKg),
       saltos: saltos,
+    );
+  }
+
+  ResultadoSaltoIndividual _somenteVoo(
+    List<AmostraForca> amostras,
+    int decolagem,
+    int aterrissagem,
+  ) {
+    final origemUs = amostras.first.timestampUs;
+    final decolagemUs = amostras[decolagem].timestampUs;
+    final aterrissagemUs = amostras[aterrissagem].timestampUs;
+    return ResultadoSaltoIndividual(
+      massaKg: null,
+      forcaConsistente: false,
+      inicioS: null,
+      decolagemS: (decolagemUs - origemUs) / 1e6,
+      aterrissagemS: (aterrissagemUs - origemUs) / 1e6,
+      tempoVooS: (aterrissagemUs - decolagemUs) / 1e6,
+      velocidadeDecolagemMs: null,
+      potenciaMaximaW: null,
+      forcaMaximaN: null,
+      velocidadeMinimaMs: null,
+      tempoFrenagemS: null,
+      impulsoExcentricoNs: null,
+      rfdFrenagemNPorS: null,
+      impulsoConcentricoNs: null,
+      forcaMaximaConcentricaN: null,
+      potenciaMediaConcentricaW: null,
+      pontos: const [],
     );
   }
 
@@ -380,17 +421,25 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
   }
 
   /// Pares (decolagem, aterrissagem); a aterrissagem é a primeira amostra do
-  /// trecho que confirma o fim do voo. Um voo sem aterrissagem é ignorado.
+  /// trecho que confirma o fim do voo. Um voo sem aterrissagem é ignorado, e
+  /// a plataforma vazia no começo da série não conta como voo. Um trecho de
+  /// pelo menos [duracaoMinimaVooUs] que começa menos de
+  /// [duracaoMinimaContatoUs] depois do anterior é unido a ele antes de
+  /// conferir a duração; os mais curtos, como o rebote da aterrissagem, não.
   List<(int, int)> _encontrarVoos(List<AmostraForca> amostras, double pesoN) {
     final limiarN = fracaoVoo * pesoN;
     final voos = <(int, int)>[];
+    var apoiado = false;
     int? decolagem;
     int? aterrissagem;
     for (var indice = 0; indice < amostras.length; indice++) {
       if (amostras[indice].forcaN < limiarN) {
+        if (!apoiado) continue;
         decolagem ??= indice;
         aterrissagem = null;
-      } else if (decolagem != null) {
+      } else if (decolagem == null) {
+        apoiado = true;
+      } else {
         aterrissagem ??= indice;
         if (amostras[indice].timestampUs - amostras[aterrissagem].timestampUs <
             duracaoConfirmacaoAterrissagemUs) {
@@ -399,16 +448,30 @@ class ProcessadorSalto implements ProcessadorExercicio<ResultadoSalto> {
         final duracaoUs =
             amostras[aterrissagem].timestampUs -
             amostras[decolagem].timestampUs;
-        if (duracaoUs >= duracaoMinimaVooUs &&
-            duracaoUs <= duracaoMaximaVooUs) {
+        if (voos.isNotEmpty &&
+            duracaoUs >= duracaoMinimaVooUs &&
+            amostras[decolagem].timestampUs -
+                    amostras[voos.last.$2].timestampUs <
+                duracaoMinimaContatoUs) {
+          voos.last = (voos.last.$1, aterrissagem);
+        } else {
           voos.add((decolagem, aterrissagem));
         }
         decolagem = null;
         aterrissagem = null;
       }
     }
-    return voos;
+    return [
+      for (final voo in voos)
+        if (_duracaoValida(
+          amostras[voo.$2].timestampUs - amostras[voo.$1].timestampUs,
+        ))
+          voo,
+    ];
   }
+
+  bool _duracaoValida(int duracaoUs) =>
+      duracaoUs >= duracaoMinimaVooUs && duracaoUs <= duracaoMaximaVooUs;
 
   ResultadoSaltoIndividual _processarSalto(
     List<AmostraForca> amostras,
