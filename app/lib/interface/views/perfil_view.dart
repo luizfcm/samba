@@ -23,9 +23,8 @@ class PerfilView extends StatelessWidget {
       MaterialPageRoute(builder: (_) => EditarPerfilView(perfil: perfil)),
     );
     if (salvou == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dados atualizados')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Dados atualizados')));
     }
   }
 
@@ -73,10 +72,7 @@ class PerfilView extends StatelessWidget {
             valor: '${formatarNumeroCurto(dados.pesoKg)} kg',
           ),
           const Spacer(),
-          SambaBotao(
-            rotulo: 'Editar dados',
-            onPressed: () => _editar(context),
-          ),
+          SambaBotao(rotulo: 'Editar dados', onPressed: () => _editar(context)),
           const SizedBox(height: 12),
           SizedBox(
             height: 52,
