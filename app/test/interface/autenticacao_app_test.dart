@@ -63,6 +63,13 @@ class _AuthFalsa implements ServicoAutenticacao {
     usuarioAtual = null;
     eventos.add(const AuthState(AuthChangeEvent.signedOut, null));
   }
+
+  @override
+  Future<void> atualizarPerfil({
+    required String nome,
+    required double alturaCm,
+    required double pesoKg,
+  }) async {}
 }
 
 Future<void> _abrirApp(WidgetTester tester, _AuthFalsa auth) async {

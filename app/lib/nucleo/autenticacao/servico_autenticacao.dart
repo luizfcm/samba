@@ -12,6 +12,14 @@ abstract interface class ServicoAutenticacao {
     required Map<String, dynamic> dadosAtleta,
   });
   Future<void> sair();
+
+  /// Grava nome, altura e peso nos metadados da conta, com as mesmas chaves do
+  /// cadastro; os demais metadados são mantidos.
+  Future<void> atualizarPerfil({
+    required String nome,
+    required double alturaCm,
+    required double pesoKg,
+  });
 }
 
 class AutenticacaoSupabase implements ServicoAutenticacao {
@@ -55,4 +63,18 @@ class AutenticacaoSupabase implements ServicoAutenticacao {
 
   @override
   Future<void> sair() => _auth.signOut();
+
+  @override
+  Future<void> atualizarPerfil({
+    required String nome,
+    required double alturaCm,
+    required double pesoKg,
+  }) async {
+    // O Auth mescla `data` nos metadados atuais: chaves ausentes continuam.
+    await _auth.updateUser(
+      UserAttributes(
+        data: {'nome': nome, 'altura_cm': alturaCm, 'peso_kg': pesoKg},
+      ),
+    );
+  }
 }
