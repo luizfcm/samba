@@ -214,11 +214,70 @@ void main() {
       expect(resultado.massaKg, closeTo(0.9 * 75, 1e-6));
     });
 
-    test('ignora o salto anterior ao primeiro repouso', () {
+    test('mede só o voo do salto anterior ao primeiro repouso', () {
       final resultado = processar(gerarSerieSalto().sublist(2000));
 
       expect(resultado.massaKg, closeTo(75, 75 * 0.01));
-      expect(resultado.saltos, hasLength(9));
+      expect(resultado.saltos, hasLength(10));
+      final primeiro = resultado.saltos.first;
+      expect(primeiro.tempoVooS, closeTo(0.4, 0.002));
+      expect(primeiro.massaKg, isNull);
+      expect(primeiro.forcaConsistente, isFalse);
+      expect(resultado.saltos.skip(1).map((salto) => salto.massaKg), [
+        for (var salto = 1; salto < 10; salto++) closeTo(75, 75 * 0.01),
+      ]);
+    });
+
+    test(
+      'conta os saltos contínuos, com força só no que tem repouso antes',
+      () {
+        // Repouso de 2 s só no começo; entre os saltos, só a aterrissagem, a
+        // descida e a propulsão, 0,9 s, menos que a janela de 1 s do peso.
+        List<double> ciclo(double tempoVooS) => gerarSerieSalto(
+          saltos: 1,
+          tempoVooS: tempoVooS,
+          ruidoN: 0,
+        ).sublist(2000, 2000 + 900 + (tempoVooS * 1000).round());
+        final resultado = processar([
+          ...List.filled(2000, 75 * 9.81),
+          ...ciclo(0.4),
+          ...ciclo(0.38),
+          ...ciclo(0.35),
+          ...List.filled(1000, 75 * 9.81),
+        ]);
+
+        expect(resultado.saltos.map((salto) => salto.tempoVooS), [
+          closeTo(0.4, 0.002),
+          closeTo(0.38, 0.002),
+          closeTo(0.35, 0.002),
+        ]);
+        // Alturas proporcionais a 0,16, 0,1444 e 0,1225:
+        // 100 × (1 − 0,4269 / (0,16 × 3)) = 11,06 %.
+        expect(resultado.indiceFadigaPercentual, closeTo(11.06, 0.5));
+        final [primeiro, ...seguintes] = resultado.saltos;
+        expect(primeiro.massaKg, closeTo(75, 1e-6));
+        expect(primeiro.forcaConsistente, isTrue);
+        for (final salto in seguintes) {
+          expect(salto.massaKg, isNull);
+          expect(salto.forcaConsistente, isFalse);
+          expect(salto.velocidadeDecolagemMs, isNull);
+          expect(salto.alturaVelocidadeM, isNull);
+          expect(salto.impulsoConcentricoNs, isNull);
+          expect(salto.potenciaMaximaW, isNull);
+          expect(salto.pontos, isEmpty);
+        }
+        expect(resultado.massaKg, closeTo(75, 1e-6));
+      },
+    );
+
+    test('não conta a plataforma vazia no começo da série como voo', () {
+      final resultado = processar([
+        ...List.filled(300, 0.0),
+        ...gerarSerieSalto(saltos: 1, ruidoN: 0),
+      ]);
+
+      expect(resultado.saltos, hasLength(1));
+      expect(resultado.saltos.single.decolagemS, 2.9);
     });
 
     test('não encerra o voo numa vibração mais curta que a confirmação', () {
@@ -226,14 +285,49 @@ void main() {
       final serie = gerarSerieSalto(saltos: 1, ruidoN: 0);
       // Voo de 2,6 a 3,0 s; vibração de 15 ms acima do limite em 2,7 s.
       serie.setAll(2700, List.filled(15, pesoN));
-      final longa = List.of(serie)..setAll(2700, List.filled(25, pesoN));
 
       final salto = processar(serie).saltos.single;
 
       expect(salto.decolagemS, 2.6);
       expect(salto.aterrissagemS, 3.0);
-      // Com 25 ms acima do limite, a aterrissagem confirmada é a de 2,7 s.
-      expect(processar(longa).saltos.single.aterrissagemS, 2.7);
+    });
+
+    test('não divide o voo numa vibração mais curta que o contato mínimo', () {
+      const pesoN = 75 * 9.81;
+      // Voo de 2,6 a 3,0 s; 25 ms acima do limite confirmam uma aterrissagem
+      // em 2,7 s, e em 2,65 s deixariam um primeiro trecho de só 50 ms.
+      for (final inicioVibracao in [2700, 2650]) {
+        final serie = gerarSerieSalto(saltos: 1, ruidoN: 0)
+          ..setAll(inicioVibracao, List.filled(25, pesoN));
+
+        final salto = processar(serie).saltos.single;
+
+        expect(salto.decolagemS, 2.6, reason: '$inicioVibracao');
+        expect(salto.aterrissagemS, 3.0, reason: '$inicioVibracao');
+      }
+    });
+
+    test('não une ao voo o rebote logo depois da aterrissagem', () {
+      // Aterrissagem em 3,0 s; 30 ms depois, a força cai abaixo do limite por
+      // 10 ms, como no impacto das coletas reais.
+      final serie = gerarSerieSalto(saltos: 1, ruidoN: 0)
+        ..setAll(3030, List.filled(10, 0.0));
+
+      final salto = processar(serie).saltos.single;
+
+      expect(salto.aterrissagemS, 3.0);
+    });
+
+    test('separa os voos com um contato a partir do mínimo', () {
+      const pesoN = 75 * 9.81;
+      final serie = gerarSerieSalto(saltos: 1, ruidoN: 0)
+        ..setAll(2700, List.filled(100, pesoN));
+
+      final [primeiro, segundo] = processar(serie).saltos;
+
+      expect(primeiro.aterrissagemS, 2.7);
+      expect(segundo.decolagemS, 2.8);
+      expect(segundo.aterrissagemS, 3.0);
     });
 
     test('marca a força inconsistente quando as alturas não conferem', () {
@@ -333,7 +427,7 @@ void main() {
       // Sem frenagem, o impulso concêntrico vai de v = 0 até a decolagem.
       expect(
         salto.impulsoConcentricoNs,
-        closeTo(resultado.massaKg! * salto.velocidadeDecolagemMs, 1e-9),
+        closeTo(resultado.massaKg! * salto.velocidadeDecolagemMs!, 1e-9),
       );
       expect(salto.forcaMaximaConcentricaN, salto.forcaMaximaN);
       expect(salto.potenciaMediaConcentricaW, greaterThan(0));
