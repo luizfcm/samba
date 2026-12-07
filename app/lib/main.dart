@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'funcionalidades/medicao/aplicacao/gerenciador_equipamento.dart';
+import 'funcionalidades/perfil/aplicacao/perfil_atleta.dart';
 import 'interface/core/app_colors.dart';
 import 'interface/views/historico_view.dart';
 import 'interface/views/home_view.dart';
@@ -16,18 +17,22 @@ import 'nucleo/ble/conexao_equipamento_bluetooth.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // Um único gerenciador para o app inteiro: as telas não falam com o
-  // Bluetooth, só com ele.
   final gerenciador = GerenciadorEquipamento(
     conector: const ConectorBluetooth(),
   );
-  runApp(AplicativoSamba(gerenciador: gerenciador));
+  final perfil = PerfilAtleta();
+  runApp(AplicativoSamba(gerenciador: gerenciador, perfil: perfil));
 }
 
 class AplicativoSamba extends StatelessWidget {
-  const AplicativoSamba({super.key, required this.gerenciador});
+  const AplicativoSamba({
+    super.key,
+    required this.gerenciador,
+    required this.perfil,
+  });
 
   final GerenciadorEquipamento gerenciador;
+  final PerfilAtleta perfil;
 
   @override
   Widget build(BuildContext contexto) {
@@ -52,7 +57,7 @@ class AplicativoSamba extends StatelessWidget {
         '/medicao': (contexto) => MedicaoView(gerenciador: gerenciador),
         '/resultado': (contexto) => const ResultadoView(),
         '/historico': (contexto) => const HistoricoView(),
-        '/perfil': (contexto) => const PerfilView(),
+        '/perfil': (contexto) => PerfilView(perfil: perfil),
         '/criarconta': (contexto) => const CriarContaView(),
         '/esquecisenha': (contexto) => const EsqueciSenhaView(),
       },

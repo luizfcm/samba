@@ -1,36 +1,43 @@
 import 'package:flutter/material.dart';
 
+import '../../funcionalidades/perfil/aplicacao/perfil_atleta.dart';
 import '../core/app_colors.dart';
+import '../core/formatacao.dart';
+import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_cartao.dart';
 import '../core/widgets/samba_pagina.dart';
+import 'editar_perfil_view.dart';
 
 class PerfilView extends StatelessWidget {
-  const PerfilView({
-    super.key,
-    this.nome = 'Atleta SAMBA',
-    this.email = 'atleta@exemplo.com',
-    this.alturaCm = 178,
-    this.pesoKg = 75,
-  });
+  const PerfilView({super.key, required this.perfil});
 
-  final String nome;
-  final String email;
-  final double alturaCm;
-  final double pesoKg;
-
-  String _numero(double valor) {
-    final texto = valor == valor.roundToDouble()
-        ? valor.round().toString()
-        : valor.toStringAsFixed(1).replaceAll('.', ',');
-    return texto;
-  }
+  final PerfilAtleta perfil;
 
   void _sair(BuildContext context) {
     Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
+  Future<void> _editar(BuildContext context) async {
+    final salvou = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => EditarPerfilView(perfil: perfil)),
+    );
+    if (salvou == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dados atualizados')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: perfil,
+      builder: (context, _) => _pagina(context, perfil.dados),
+    );
+  }
+
+  Widget _pagina(BuildContext context, DadosAtleta dados) {
     return SambaPagina(
       cabecalho: const SambaTopo(titulo: 'Perfil do Atleta'),
       child: Column(
@@ -45,7 +52,7 @@ class PerfilView extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            nome,
+            dados.nome,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.azulEscuro,
@@ -54,15 +61,23 @@ class PerfilView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 28),
-          _CampoPerfil(rotulo: 'E-mail', valor: email),
+          _CampoPerfil(rotulo: 'E-mail', valor: dados.email),
           const SizedBox(height: 12),
-          _CampoPerfil(rotulo: 'Altura', valor: '${_numero(alturaCm)} cm'),
+          _CampoPerfil(
+            rotulo: 'Altura',
+            valor: '${formatarNumeroCurto(dados.alturaCm)} cm',
+          ),
           const SizedBox(height: 12),
           _CampoPerfil(
             rotulo: 'Massa Corporal',
-            valor: '${_numero(pesoKg)} kg',
+            valor: '${formatarNumeroCurto(dados.pesoKg)} kg',
           ),
           const Spacer(),
+          SambaBotao(
+            rotulo: 'Editar dados',
+            onPressed: () => _editar(context),
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             height: 52,
             child: OutlinedButton(
