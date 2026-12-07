@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:samba_app/funcionalidades/medicao/aplicacao/resumo_sessao.dart';
+import 'package:samba_app/funcionalidades/medicao/dominio/exercicio.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/processador_salto.dart';
+import 'package:samba_app/funcionalidades/medicao/dominio/sessao_medicao.dart';
 import 'package:samba_app/nucleo/modelos/amostra_forca.dart';
 
 List<AmostraForca> lerColeta(String nome) => [
@@ -44,6 +47,24 @@ void main() {
       final resultado = processarColeta('samba_salto_2026-11-30_11-08-38.csv');
 
       expect(resultado.saltos.single.tempoVooS, closeTo(0.450, 0.002));
+    });
+  });
+
+  group('resumirSessao', () {
+    test('traz as métricas do voo do melhor salto da coleta de 01/12', () {
+      final sessao = SessaoMedicao(exercicio: Exercicio.salto);
+      lerColeta('samba_salto_2026-12-01_17-07-17.csv')
+          .forEach(sessao.adicionarAmostra);
+
+      final resumo =
+          resumirSessao(sessao, massaCorporalKg: 80.15) as ResumoSalto;
+
+      // Melhor salto: o segundo, com voo de 0,4826 s e altura de 28,56 cm.
+      expect(resumo.tempoVooS, closeTo(0.4826, 0.0005));
+      // v = 9,81 × 0,4826 / 2.
+      expect(resumo.velocidadeDecolagemMs, closeTo(2.367, 0.003));
+      // 60,7 × 28,56 + 45,3 × 80,15 − 2055.
+      expect(resumo.potenciaEstimadaW, closeTo(3309, 5));
     });
   });
 }
