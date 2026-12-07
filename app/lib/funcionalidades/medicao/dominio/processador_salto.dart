@@ -83,6 +83,10 @@ class ResultadoSaltoIndividual {
   final List<PontoSalto> pontos;
 
   double get alturaVooM => _gravidadeMs2 * tempoVooS * tempoVooS / 8;
+
+  /// Pelo tempo de voo, sem depender da força; [velocidadeDecolagemMs] vem da
+  /// integração da força.
+  double get velocidadeDecolagemVooMs => _gravidadeMs2 * tempoVooS / 2;
   double get alturaVelocidadeM =>
       velocidadeDecolagemMs * velocidadeDecolagemMs / (2 * _gravidadeMs2);
 }

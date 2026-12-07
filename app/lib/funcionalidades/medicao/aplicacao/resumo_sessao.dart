@@ -42,6 +42,9 @@ class ResumoSalto extends ResumoSessao {
     this.tempoFrenagemS,
     this.rfdFrenagemNPorS,
     this.saltosComForcaInconsistente = 0,
+    this.tempoVooS,
+    this.velocidadeDecolagemMs,
+    this.potenciaEstimadaW,
   });
 
   /// Altura pelo tempo de voo; nula quando não há saltos.
@@ -60,6 +63,15 @@ class ResumoSalto extends ResumoSessao {
   /// Saltos em que a força não confere com o tempo de voo; com algum, as
   /// métricas da força pedem um aviso, e as alturas pelo voo continuam válidas.
   final int saltosComForcaInconsistente;
+
+  /// Do melhor salto e só pelo tempo de voo, sem depender da força; nulos sem
+  /// saltos.
+  final double? tempoVooS;
+  final double? velocidadeDecolagemMs;
+
+  /// Potência de pico estimada pela altura do voo e pela massa informada na
+  /// conta, não pela medida na plataforma; nula sem salto ou sem massa.
+  final double? potenciaEstimadaW;
 }
 
 class ResumoNaoProcessado extends ResumoSessao {
@@ -69,14 +81,17 @@ class ResumoNaoProcessado extends ResumoSessao {
 }
 
 /// Uma sessão sem dados suficientes vira [ResumoNaoProcessado], com o motivo
-/// para o usuário.
-ResumoSessao resumirSessao(SessaoMedicao sessao) => switch (sessao.exercicio) {
-  Exercicio.remada || Exercicio.extensora => _resumirIsometria(sessao.amostras),
-  Exercicio.salto => _resumirSalto(sessao.amostras),
-  Exercicio.terra => const ResumoNaoProcessado(
-    'Não há processamento para o terra.',
-  ),
-};
+/// para o usuário. [massaCorporalKg] é a informada na conta e só entra na
+/// potência estimada do salto; zero ou negativa conta como ausente.
+ResumoSessao resumirSessao(SessaoMedicao sessao, {double? massaCorporalKg}) =>
+    switch (sessao.exercicio) {
+      Exercicio.remada ||
+      Exercicio.extensora => _resumirIsometria(sessao.amostras),
+      Exercicio.salto => _resumirSalto(sessao.amostras, massaCorporalKg),
+      Exercicio.terra => const ResumoNaoProcessado(
+        'Não há processamento para o terra.',
+      ),
+    };
 
 ResumoSessao _resumirIsometria(List<AmostraForca> amostras) {
   final resultado = const ProcessadorIsometria().processar(
@@ -104,7 +119,10 @@ ResumoSessao _resumirIsometria(List<AmostraForca> amostras) {
   );
 }
 
-ResumoSessao _resumirSalto(List<AmostraForca> amostras) {
+ResumoSessao _resumirSalto(
+  List<AmostraForca> amostras,
+  double? massaCorporalKg,
+) {
   const processador = ProcessadorSalto();
   final resultado = processador.processar(
     amostras: amostras,
@@ -136,7 +154,19 @@ ResumoSessao _resumirSalto(List<AmostraForca> amostras) {
     saltosComForcaInconsistente: resultado.saltos
         .where((salto) => !salto.forcaConsistente)
         .length,
+    tempoVooS: melhor?.tempoVooS,
+    velocidadeDecolagemMs: melhor?.velocidadeDecolagemVooMs,
+    potenciaEstimadaW: melhor == null
+        ? null
+        : _potenciaSayersW(melhor.alturaVooM, massaCorporalKg),
   );
+}
+
+/// Potência de pico estimada pela altura do salto com contramovimento:
+/// Sayers et al., 1999, Med Sci Sports Exerc 31(4):572-577.
+double? _potenciaSayersW(double alturaM, double? massaKg) {
+  if (massaKg == null || !(massaKg > 0) || !massaKg.isFinite) return null;
+  return 60.7 * alturaM * 100 + 45.3 * massaKg - 2055;
 }
 
 /// Maior pico em N na isometria e melhor altura em cm no salto; travessão

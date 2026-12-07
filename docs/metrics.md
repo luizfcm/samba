@@ -93,6 +93,7 @@ P = F · v
 | `velocidadeDecolagemMs` | Velocidade de decolagem | m/s | Velocidade da última amostra antes do voo |
 | `alturaVooM` | Altura pelo voo | m | `g × tempoVooS² / 8` |
 | `alturaVelocidadeM` | Altura pela velocidade | m | `velocidadeDecolagemMs² / (2 × g)` |
+| `velocidadeDecolagemVooMs` | Velocidade de decolagem pelo voo | m/s | `g × tempoVooS / 2`, sem depender da força |
 | `potenciaMaximaW` | Potência máxima | W | Maior `P` do início à decolagem |
 | `forcaMaximaN` | Força máxima | N | Maior força do início à decolagem |
 | `forcaConsistente` | Força consistente | — | Velocidade de decolagem positiva e diferença absoluta entre `alturaVelocidadeM` e `alturaVooM` de até `diferencaMaximaAlturasPercentual` % de `alturaVooM` |
@@ -112,6 +113,8 @@ As fases são separadas pela velocidade. A frenagem (excêntrica) vai do instant
 | `potenciaMediaConcentricaW` | Potência média concêntrica | W | `∫ P dt` na propulsão dividida pela sua duração; nula se a propulsão tiver uma amostra só |
 
 `ResultadoSalto` traz `massaKg`, a mediana das massas dos saltos ou, sem saltos, a da primeira janela estável, a lista não modificável de saltos, `alturaMediaM` (média de `alturaVooM`) e `melhorSalto` (maior `alturaVooM`, o primeiro em empate); os dois são nulos sem saltos. `indiceFadigaPercentual` é `100 × (1 − soma das alturas / (melhor altura × número de saltos))`, com as alturas pelo voo, e é nulo com menos de dois saltos.
+
+O resumo do salto traz do melhor salto, só pelo tempo de voo, `tempoVooS`, `velocidadeDecolagemMs` (de `velocidadeDecolagemVooMs`) e `potenciaEstimadaW`, a potência de pico de Sayers et al. (1999): `60,7 × h + 45,3 × m − 2055`, com `h` a `alturaVooM` em cm e `m` a massa corporal informada na conta, passada a `resumirSessao` em `massaCorporalKg`. A massa medida pela plataforma não entra; sem massa informada, ou com massa zero ou negativa, a potência é nula.
 
 ## Validação
 
