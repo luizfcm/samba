@@ -7,6 +7,7 @@ import 'package:samba_app/interface/core/widgets/samba_metrica.dart';
 import 'package:samba_app/interface/views/resultado_view.dart';
 import 'package:samba_app/nucleo/aquisicao/series_simuladas.dart';
 import 'package:samba_app/nucleo/modelos/amostra_forca.dart';
+import 'package:samba_app/nucleo/persistencia/banco_local.dart';
 
 SessaoMedicao criarSessao(Exercicio exercicio, List<double> forcasN) {
   final sessao = SessaoMedicao(
@@ -27,14 +28,24 @@ SessaoMedicao criarSessao(Exercicio exercicio, List<double> forcasN) {
   return sessao;
 }
 
-Future<void> abrirResultado(WidgetTester tester, SessaoMedicao sessao) async {
+Future<void> abrirResultado(
+  WidgetTester tester,
+  SessaoMedicao sessao, {
+  String? usuarioAtual = 'atleta-a',
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      routes: {'/resultado': (contexto) => const ResultadoView()},
+      routes: {
+        '/resultado': (contexto) =>
+            ResultadoView(banco: BancoLocal(usuarioAtual: () => usuarioAtual)),
+      },
       home: Builder(
         builder: (contexto) => TextButton(
-          onPressed: () =>
-              Navigator.pushNamed(contexto, '/resultado', arguments: sessao),
+          onPressed: () => Navigator.pushNamed(
+            contexto,
+            '/resultado',
+            arguments: {'sessao': sessao, 'usuarioDaSessao': 'atleta-a'},
+          ),
           child: const Text('abrir'),
         ),
       ),
@@ -46,6 +57,18 @@ Future<void> abrirResultado(WidgetTester tester, SessaoMedicao sessao) async {
 
 void main() {
   group('ResultadoView', () {
+    for (final conta in ['atleta-b', null]) {
+      testWidgets('oculta gráfico e ações com conta $conta', (tester) async {
+        await abrirResultado(
+          tester,
+          criarSessao(Exercicio.remada, [1, 2, 3]),
+          usuarioAtual: conta,
+        );
+        expect(find.byType(LineChart), findsNothing);
+        expect(find.text('Salvar Treino'), findsNothing);
+        expect(find.text('Exportar CSV'), findsNothing);
+      });
+    }
     testWidgets('mostra a curva da sessão e o maior pico da isometria', (
       tester,
     ) async {

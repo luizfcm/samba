@@ -15,6 +15,29 @@ Future<String> gravarCsvSessao(SessaoMedicao sessao, Directory pasta) async {
   return arquivo.path;
 }
 
+Future<void> exportarCsvAutorizado({
+  required SessaoMedicao sessao,
+  required void Function() conferirConta,
+  required Future<Directory> Function() pastaTemporaria,
+  required Future<void> Function(String caminho) compartilhar,
+}) async {
+  conferirConta();
+  final base = await pastaTemporaria();
+  conferirConta();
+  final pasta = await base.createTemp('samba_csv_');
+  try {
+    conferirConta();
+    final caminho = await gravarCsvSessao(sessao, pasta);
+    conferirConta();
+    await compartilhar(caminho);
+  } catch (_) {
+    final arquivo = File(caminho.join(pasta.path, _nomeArquivo(sessao)));
+    if (await arquivo.exists()) await arquivo.delete();
+    await pasta.delete();
+    rethrow;
+  }
+}
+
 String _nomeArquivo(SessaoMedicao sessao) {
   final inicio = sessao.inicio;
   String digitos(int valor, [int quantidade = 2]) =>

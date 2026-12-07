@@ -5,19 +5,21 @@ import 'package:samba_app/interface/core/rotulos.dart';
 
 void main() {
   group('ItemHistorico.deLinha', () {
-    test('lê exercício, data local e pico', () {
+    test('lê exercício, data local e altura versionada', () {
       final inicio = DateTime(2026, 10, 14, 18, 35);
       final item = ItemHistorico.deLinha({
         'id': 'abc',
         'exercicio': 'salto',
         'inicio_utc': inicio.toUtc().toIso8601String(),
-        'pico': 4756.4,
+        'melhor_altura_m': 0.1962,
+        'versao_metricas': 1,
       });
 
       expect(item.id, 'abc');
       expect(item.exercicio, Exercicio.salto);
       expect(item.inicio, inicio);
-      expect(item.picoN, 4756.4);
+      expect(item.destaque?.melhorAlturaM, 0.1962);
+      expect(item.destaque?.versao, 1);
     });
 
     test('aceita pico nulo e exercício desconhecido', () {
@@ -29,7 +31,7 @@ void main() {
       });
 
       expect(item.exercicio, Exercicio.remada);
-      expect(item.picoN, isNull);
+      expect(item.destaque, isNull);
     });
   });
 

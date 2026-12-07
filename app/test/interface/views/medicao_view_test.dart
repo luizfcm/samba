@@ -26,13 +26,17 @@ void main() {
     /// argumentos recebidos.
     Future<void> abrirMedicao(
       WidgetTester tester,
-      GerenciadorEquipamento gerenciador,
-    ) async {
+      GerenciadorEquipamento gerenciador, {
+      String? Function()? usuarioAtual,
+    }) async {
       argumentoResultado = null;
       await tester.pumpWidget(
         MaterialApp(
           routes: {
-            '/medicao': (contexto) => MedicaoView(gerenciador: gerenciador),
+            '/medicao': (contexto) => MedicaoView(
+              gerenciador: gerenciador,
+              usuarioAtual: usuarioAtual ?? () => 'atleta-a',
+            ),
           },
           onGenerateRoute: (configuracao) {
             argumentoResultado = configuracao.arguments;
@@ -85,8 +89,26 @@ void main() {
       expect(sessao.finalizada, isTrue);
       expect(sessao.exercicio, Exercicio.remada);
       expect(sessao.quantidadeAmostras, greaterThan(0));
+      expect(argumentos['usuarioDaSessao'], 'atleta-a');
       expect(argumentos['motivoInterrupcao'], isNull);
       expect(argumentos['semCalibracao'], isFalse);
+    });
+
+    testWidgets('não encaminha a medição após troca de conta', (tester) async {
+      var usuario = 'atleta-a';
+      final gerenciador = GerenciadorEquipamento(
+        conector: ConectorFalso(),
+        modo: ModoAquisicao.simulado,
+      );
+      addTearDown(gerenciador.dispose);
+      await abrirMedicao(tester, gerenciador, usuarioAtual: () => usuario);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Finalizar Medição'));
+      usuario = 'atleta-b';
+      await assentar(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('fim'), findsNothing);
+      expect(argumentoResultado, isNull);
     });
 
     testWidgets('sem equipamento conectado, mostra o erro e deixa voltar', (

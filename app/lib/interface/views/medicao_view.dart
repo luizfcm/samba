@@ -23,11 +23,16 @@ import '../core/widgets/samba_pagina.dart';
 import '../core/widgets/status_conexao.dart';
 
 class MedicaoView extends StatefulWidget {
-  const MedicaoView({super.key, required this.gerenciador});
+  const MedicaoView({
+    super.key,
+    required this.gerenciador,
+    required this.usuarioAtual,
+  });
 
   /// De onde vem a fonte de força de cada medição: o equipamento conectado
   /// ou, no modo simulado, uma série gerada.
   final GerenciadorEquipamento gerenciador;
+  final String? Function() usuarioAtual;
 
   @override
   State<MedicaoView> createState() => _MedicaoViewState();
@@ -40,6 +45,7 @@ class _MedicaoViewState extends State<MedicaoView> {
   List<FlSpot> _pontos = const [];
   double? _alvoN;
   Exercicio? _exercicio;
+  String? _usuarioDaMedicao;
 
   /// Esperando o equipamento confirmar o início da aquisição.
   bool _iniciando = false;
@@ -70,6 +76,14 @@ class _MedicaoViewState extends State<MedicaoView> {
   /// confirmar o início. Qualquer falha vira [_erroInicio], com a tela
   /// oferecendo tentar de novo.
   Future<void> _iniciarMedicao() async {
+    final usuario = widget.usuarioAtual();
+    if (usuario == null ||
+        usuario.isEmpty ||
+        (_usuarioDaMedicao != null && _usuarioDaMedicao != usuario)) {
+      setState(() => _erroInicio = 'Entre na sua conta para medir.');
+      return;
+    }
+    _usuarioDaMedicao = usuario;
     final exercicio = _exercicio!;
     final gerenciador = widget.gerenciador;
     _iniciando = true;
@@ -183,6 +197,11 @@ class _MedicaoViewState extends State<MedicaoView> {
     }
     unawaited(TelaLigada.liberar());
     if (!mounted) return;
+    if (_usuarioDaMedicao == null ||
+        widget.usuarioAtual() != _usuarioDaMedicao) {
+      Navigator.of(context).maybePop();
+      return;
+    }
 
     if (sessao == null || !sessao.finalizada) {
       setState(() => _finalizando = false);
@@ -202,6 +221,7 @@ class _MedicaoViewState extends State<MedicaoView> {
       '/resultado',
       arguments: {
         'sessao': sessao,
+        'usuarioDaSessao': _usuarioDaMedicao,
         'forcaAlvoN': _alvoN,
         'amostrasSaturadas': controlador.amostrasSaturadas,
         'amostrasComErroAdc': controlador.amostrasComErroAdc,

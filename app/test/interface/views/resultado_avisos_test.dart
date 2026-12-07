@@ -5,6 +5,7 @@ import 'package:samba_app/funcionalidades/medicao/dominio/sessao_medicao.dart';
 import 'package:samba_app/interface/views/resultado_view.dart';
 import 'package:samba_app/nucleo/aquisicao/series_simuladas.dart';
 import 'package:samba_app/nucleo/modelos/amostra_forca.dart';
+import 'package:samba_app/nucleo/persistencia/banco_local.dart';
 
 SessaoMedicao criarSessao() {
   final forcasN = gerarSerieIsometria(ruidoN: 0);
@@ -26,16 +27,22 @@ SessaoMedicao criarSessao() {
   return sessao;
 }
 
-Future<void> abrirResultado(WidgetTester tester, Object argumentos) async {
+Future<void> abrirResultado(
+  WidgetTester tester,
+  Map<String, dynamic> argumentos,
+) async {
   await tester.pumpWidget(
     MaterialApp(
-      routes: {'/resultado': (contexto) => const ResultadoView()},
+      routes: {
+        '/resultado': (contexto) =>
+            ResultadoView(banco: BancoLocal(usuarioAtual: () => 'atleta-a')),
+      },
       home: Builder(
         builder: (contexto) => TextButton(
           onPressed: () => Navigator.pushNamed(
             contexto,
             '/resultado',
-            arguments: argumentos,
+            arguments: {'usuarioDaSessao': 'atleta-a', ...argumentos},
           ),
           child: const Text('abrir'),
         ),

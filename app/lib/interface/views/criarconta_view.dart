@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../../nucleo/autenticacao/servico_autenticacao.dart';
 import '../core/app_colors.dart';
 import '../core/validacoes.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_campo.dart';
 import '../core/widgets/samba_pagina.dart';
+import 'info_view.dart';
 
 class CriarContaView extends StatefulWidget {
-  const CriarContaView({super.key});
+  const CriarContaView({super.key, required this.autenticacao});
+
+  final ServicoAutenticacao autenticacao;
 
   @override
   State<CriarContaView> createState() => _CriarContaViewState();
@@ -52,14 +56,20 @@ class _CriarContaViewState extends State<CriarContaView> {
     setState(() => _erro = erro);
     if (erro != null) return;
 
-    Navigator.pushNamed(
-      context,
-      '/info',
-      arguments: {
-        'email': _emailController.text.trim(),
-        'senha': _senhaController.text,
-        'nome': _nomeController.text.trim(),
-      },
+    final email = _emailController.text.trim();
+    final senha = _senhaController.text;
+    final nome = _nomeController.text.trim();
+    final autenticacao = widget.autenticacao;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InfoView(
+          aoConcluir: (dadosAtleta) => autenticacao.cadastrar(
+            email: email,
+            senha: senha,
+            dadosAtleta: {'nome': nome, ...dadosAtleta},
+          ),
+        ),
+      ),
     );
   }
 
@@ -74,14 +84,17 @@ class _CriarContaViewState extends State<CriarContaView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Dados de acesso',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.azulEscuro,
+              const Flexible(
+                child: Text(
+                  'Dados de acesso',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.azulEscuro,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,

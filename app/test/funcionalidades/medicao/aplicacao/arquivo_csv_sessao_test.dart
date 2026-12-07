@@ -66,5 +66,27 @@ void main() {
         'sequencia,timestamp_us,forca_n,status\n',
       );
     });
+
+    test('não compartilha o CSV se a conta muda durante a geração', () async {
+      String? usuario = 'conta-a';
+      var conferencias = 0;
+      var compartilhou = false;
+
+      await expectLater(
+        exportarCsvAutorizado(
+          sessao: criarSessao(amostras: 3),
+          conferirConta: () {
+            // A quarta conferência ocorre depois de o arquivo ser gerado.
+            if (++conferencias == 4) usuario = null;
+            if (usuario != 'conta-a') throw StateError('Conta mudou');
+          },
+          pastaTemporaria: () async => pasta,
+          compartilhar: (_) async => compartilhou = true,
+        ),
+        throwsStateError,
+      );
+      expect(compartilhou, isFalse);
+      expect(await pasta.list().toList(), isEmpty);
+    });
   });
 }

@@ -5,39 +5,93 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../modelos/amostra_forca.dart';
+import '../modelos/destaque_sessao.dart';
 
 class BancoLocal {
-  static Database? _banco;
+  BancoLocal({required this.usuarioAtual, this._fabrica, this._caminho});
 
-  // Abre ou cria o banco de dados do SAMBA.
-  static Future<Database> abrir() async {
-    if (_banco != null) return _banco!;
+  final String? Function() usuarioAtual;
+  final DatabaseFactory? _fabrica;
+  final String? _caminho;
+  Future<Database>? _banco;
 
-    final caminho = join(await getDatabasesPath(), 'samba_local.db');
+  String exigirUsuario({String? esperado}) {
+    final usuario = usuarioAtual();
+    if (usuario == null || usuario.trim().isEmpty) {
+      throw StateError('Entre na sua conta para acessar os treinos.');
+    }
+    if (esperado != null && esperado != usuario) {
+      throw StateError('A conta mudou durante a operação.');
+    }
+    return usuario;
+  }
 
-    _banco = await openDatabase(
-      caminho,
-      version: 1,
+  Future<Database> _abrir() => _banco ??= _abrirBanco();
 
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-      },
+  Future<Database> _abrirBanco() async {
+    try {
+      final fabrica = _fabrica ?? databaseFactory;
+      final caminho =
+          _caminho ?? join(await fabrica.getDatabasesPath(), 'samba_local.db');
+      return await fabrica.openDatabase(
+        caminho,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (db, _) => _criarTabelas(db),
+          onUpgrade: (db, anterior, _) async {
+            if (anterior == 1) {
+              await db.execute('DROP TABLE amostras');
+              await db.execute('DROP TABLE sessoes');
+              await _criarTabelas(db);
+            } else if (anterior == 2) {
+              await db.execute(
+                'ALTER TABLE sessoes ADD COLUMN pico_forca_n REAL',
+              );
+              await db.execute(
+                'ALTER TABLE sessoes ADD COLUMN melhor_altura_m REAL',
+              );
+              await db.execute(
+                'ALTER TABLE sessoes ADD COLUMN versao_metricas INTEGER',
+              );
+            }
+          },
+        ),
+      );
+    } catch (_) {
+      _banco = null;
+      rethrow;
+    }
+  }
 
-      onCreate: (db, version) async {
-        // Cada registro representa uma sessão de exercício.
-        await db.execute('''
+  Future<void> fechar() async {
+    final banco = _banco;
+    if (banco == null) return;
+    await (await banco).close();
+    _banco = null;
+  }
+
+  static Future<void> _criarTabelas(Database db) async {
+    await db.execute('''
           CREATE TABLE sessoes (
             id TEXT PRIMARY KEY,
+            usuario_id TEXT NOT NULL,
             exercicio TEXT NOT NULL,
             inicio_utc TEXT NOT NULL,
             frequencia_hz INTEGER NOT NULL,
             total_amostras INTEGER NOT NULL,
-            sincronizado INTEGER NOT NULL DEFAULT 0
+            sincronizado INTEGER NOT NULL DEFAULT 0,
+            pico_forca_n REAL,
+            melhor_altura_m REAL,
+            versao_metricas INTEGER
           )
         ''');
 
-        // Cada registro representa uma amostra de força.
-        await db.execute('''
+    await db.execute('''
+          CREATE INDEX sessoes_usuario_inicio
+          ON sessoes (usuario_id, inicio_utc DESC)
+        ''');
+    await db.execute('''
           CREATE TABLE amostras (
             sessao_id TEXT NOT NULL,
             sequencia INTEGER NOT NULL,
@@ -52,35 +106,89 @@ class BancoLocal {
               ON DELETE CASCADE
           )
         ''');
-      },
-    );
-
-    return _banco!;
   }
 
   // Salva uma sessão e todas as suas amostras.
-  static Future<String> salvarSessao({
+  Future<String> salvarSessao({
+    required String usuarioDaMedicao,
     required String exercicio,
     required DateTime inicioUtc,
     required int frequenciaHz,
     required List<AmostraForca> amostras,
+    required DestaqueSessao destaque,
   }) async {
+    final id = const Uuid().v4();
+    await _inserirSessao(
+      id: id,
+      usuarioDaMedicao: usuarioDaMedicao,
+      exercicio: exercicio,
+      inicioUtc: inicioUtc,
+      frequenciaHz: frequenciaHz,
+      amostras: amostras,
+      destaque: destaque,
+      restaurando: false,
+    );
+    return id;
+  }
+
+  Future<bool> restaurarSessao({
+    required String id,
+    required String usuario,
+    required String exercicio,
+    required DateTime inicioUtc,
+    required int frequenciaHz,
+    required List<AmostraForca> amostras,
+    required DestaqueSessao? destaque,
+  }) => _inserirSessao(
+    id: id,
+    usuarioDaMedicao: usuario,
+    exercicio: exercicio,
+    inicioUtc: inicioUtc,
+    frequenciaHz: frequenciaHz,
+    amostras: amostras,
+    destaque: destaque,
+    restaurando: true,
+  );
+
+  Future<bool> _inserirSessao({
+    required String id,
+    required String usuarioDaMedicao,
+    required String exercicio,
+    required DateTime inicioUtc,
+    required int frequenciaHz,
+    required List<AmostraForca> amostras,
+    required DestaqueSessao? destaque,
+    required bool restaurando,
+  }) async {
+    final usuario = exigirUsuario(esperado: usuarioDaMedicao);
     if (amostras.isEmpty) {
       throw ArgumentError('A sessão não possui amostras.');
     }
 
-    final db = await abrir();
-    final sessaoId = const Uuid().v4();
-
-    await db.transaction((txn) async {
+    final db = await _abrir();
+    final inserida = await db.transaction((txn) async {
+      exigirUsuario(esperado: usuario);
+      if (restaurando) {
+        final existe = await txn.query(
+          'sessoes',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        exigirUsuario(esperado: usuario);
+        if (existe.isNotEmpty) return false;
+      }
       // Primeiro, salva os dados gerais da sessão.
       await txn.insert('sessoes', {
-        'id': sessaoId,
+        'id': id,
+        'usuario_id': usuario,
         'exercicio': exercicio,
         'inicio_utc': inicioUtc.toUtc().toIso8601String(),
         'frequencia_hz': frequenciaHz,
         'total_amostras': amostras.length,
-        'sincronizado': 0,
+        'sincronizado': restaurando ? 1 : 0,
+        ...?destaque?.paraLinha(),
       });
 
       // Salva as amostras em lotes de até 500.
@@ -95,7 +203,7 @@ class BancoLocal {
           final amostra = amostras[i];
 
           lote.insert('amostras', {
-            'sessao_id': sessaoId,
+            'sessao_id': id,
             'sequencia': amostra.sequencia,
             'timestamp_us': amostra.timestampUs,
             'forca_n': amostra.forcaN,
@@ -104,42 +212,121 @@ class BancoLocal {
         }
 
         await lote.commit(noResult: true);
+        exigirUsuario(esperado: usuario);
       }
+      return true;
     });
 
-    return sessaoId;
+    exigirUsuario(esperado: usuario);
+    return inserida;
+  }
+
+  Future<List<Map<String, Object?>>> listarPendentes(String usuario) =>
+      _consultar(
+        (db, dono) => db.query(
+          'sessoes',
+          where: 'usuario_id = ? AND sincronizado = 0',
+          whereArgs: [dono],
+          orderBy: 'inicio_utc ASC',
+        ),
+        esperado: usuario,
+      );
+
+  Future<void> confirmarSincronizacao(String id, String usuario) async {
+    exigirUsuario(esperado: usuario);
+    final db = await _abrir();
+    await db.transaction((txn) async {
+      exigirUsuario(esperado: usuario);
+      await txn.update(
+        'sessoes',
+        {'sincronizado': 1},
+        where: 'id = ? AND usuario_id = ?',
+        whereArgs: [id, usuario],
+      );
+      exigirUsuario(esperado: usuario);
+    });
   }
 
   // Lista as sessões salvas.
-  static Future<List<Map<String, Object?>>> listarSessoes() async {
-    final db = await abrir();
+  Future<List<Map<String, Object?>>> listarSessoes() => _consultar(
+    (db, usuario) => db.query(
+      'sessoes',
+      where: 'usuario_id = ?',
+      whereArgs: [usuario],
+      orderBy: 'inicio_utc DESC',
+    ),
+  );
 
-    return db.query('sessoes', orderBy: 'inicio_utc DESC');
+  Future<void> preencherDestaquePendente({
+    required String sessaoId,
+    required String usuarioDaSessao,
+    required DestaqueSessao destaque,
+  }) async {
+    final usuario = exigirUsuario(esperado: usuarioDaSessao);
+    final db = await _abrir();
+    await db.transaction((txn) async {
+      exigirUsuario(esperado: usuario);
+      await txn.update(
+        'sessoes',
+        destaque.paraLinha(),
+        where: 'id = ? AND usuario_id = ? AND versao_metricas IS NULL',
+        whereArgs: [sessaoId, usuario],
+      );
+      exigirUsuario(esperado: usuario);
+    });
+  }
+
+  Future<Map<String, Object?>?> buscarSessao(String sessaoId) async {
+    final sessoes = await _consultar(
+      (db, usuario) => db.query(
+        'sessoes',
+        where: 'id = ? AND usuario_id = ?',
+        whereArgs: [sessaoId, usuario],
+        limit: 1,
+      ),
+    );
+    return sessoes.firstOrNull;
   }
 
   // Confere quantas amostras foram realmente armazenadas.
-  static Future<int> contarAmostras(String sessaoId) async {
-    final db = await abrir();
-
-    final resultado = await db.rawQuery(
-      'SELECT COUNT(*) FROM amostras WHERE sessao_id = ?',
-      [sessaoId],
+  Future<int> contarAmostras(String sessaoId) async {
+    final resultado = await _consultar(
+      (db, usuario) => db.rawQuery(
+        '''
+        SELECT COUNT(*) FROM amostras a
+        JOIN sessoes s ON s.id = a.sessao_id
+        WHERE a.sessao_id = ? AND s.usuario_id = ?
+      ''',
+        [sessaoId, usuario],
+      ),
     );
 
     return Sqflite.firstIntValue(resultado) ?? 0;
   }
 
   // Consulta todas as amostras de uma sessão.
-  static Future<List<Map<String, Object?>>> listarAmostrasDaSessao(
-    String sessaoId,
-  ) async {
-    final db = await abrir();
+  Future<List<Map<String, Object?>>> listarAmostrasDaSessao(String sessaoId) =>
+      _consultar(
+        (db, usuario) => db.rawQuery(
+          '''
+    SELECT a.* FROM amostras a
+    JOIN sessoes s ON s.id = a.sessao_id
+    WHERE a.sessao_id = ? AND s.usuario_id = ?
+    ORDER BY a.sequencia ASC
+  ''',
+          [sessaoId, usuario],
+        ),
+      );
 
-    return db.query(
-      'amostras',
-      where: 'sessao_id = ?',
-      whereArgs: [sessaoId],
-      orderBy: 'sequencia ASC',
-    );
+  Future<T> _consultar<T>(
+    Future<T> Function(Database db, String usuario) consultar, {
+    String? esperado,
+  }) async {
+    final usuario = exigirUsuario(esperado: esperado);
+    final db = await _abrir();
+    exigirUsuario(esperado: usuario);
+    final resultado = await consultar(db, usuario);
+    exigirUsuario(esperado: usuario);
+    return resultado;
   }
 }

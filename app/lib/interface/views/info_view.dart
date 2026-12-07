@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/app_colors.dart';
 import '../core/widgets/samba_botao.dart';
@@ -6,7 +7,9 @@ import '../core/widgets/samba_campo.dart';
 import '../core/widgets/samba_pagina.dart';
 
 class InfoView extends StatefulWidget {
-  const InfoView({super.key});
+  const InfoView({super.key, required this.aoConcluir});
+
+  final Future<bool> Function(Map<String, dynamic> dadosAtleta) aoConcluir;
 
   @override
   State<InfoView> createState() => _InfoViewState();
@@ -37,12 +40,12 @@ class _InfoViewState extends State<InfoView> {
     }
 
     final peso = double.tryParse(pesoTexto);
-    if (peso == null || peso < 20 || peso > 300) {
+    if (peso == null || !peso.isFinite || peso < 20 || peso > 300) {
       return 'Informe um peso válido em kg (ex: 70,5)';
     }
 
     final altura = double.tryParse(alturaTexto);
-    if (altura == null || altura < 100 || altura > 250) {
+    if (altura == null || !altura.isFinite || altura < 100 || altura > 250) {
       return 'Informe uma altura válida em cm (ex: 175)';
     }
 
@@ -50,35 +53,63 @@ class _InfoViewState extends State<InfoView> {
   }
 
   Future<void> _concluirCadastro() async {
+    if (_salvando) return;
     final erro = _validar();
     setState(() => _erro = erro);
     if (erro != null) return;
 
     setState(() => _salvando = true);
 
-    // Dados recebidos da tela CriarContaView (caso queira salvar tudo junto com o Lucas)
-    //final dadosConta =
-    //  ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    //final pesoKg = double.parse(_pesoController.text.trim().replaceAll(',', '.'));
-    //final alturaCm = double.parse(_alturaController.text.trim().replaceAll(',', '.'));
+    final nascimento = _nascimentoController.text.trim();
+    try {
+      final dadosAtleta = {
+        'peso_kg': double.parse(
+          _pesoController.text.trim().replaceAll(',', '.'),
+        ),
+        'altura_cm': double.parse(
+          _alturaController.text.trim().replaceAll(',', '.'),
+        ),
+        if (nascimento.isNotEmpty) 'nascimento': nascimento,
+      };
+      final sessaoIniciada = await widget.aoConcluir(dadosAtleta);
+      if (!mounted || sessaoIniciada) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Verifique seu e-mail e confirme o cadastro antes de entrar.',
+          ),
+          duration: Duration(seconds: 8),
+        ),
+      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on AuthException catch (erro) {
+      _mostrarErro(switch (erro.code) {
+        'weak_password' => 'Escolha uma senha mais forte e tente novamente.',
+        'user_already_exists' ||
+        'email_exists' => 'Já existe uma conta com este e-mail.',
+        _ => 'Não foi possível concluir o cadastro. Tente novamente.',
+      });
+    } catch (_) {
+      _mostrarErro(
+        'Não foi possível concluir o cadastro. Verifique sua conexão.',
+      );
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
 
-    // TODO(persistência): salvar perfil do atleta (dadosConta, pesoKg, alturaCm) com o Lucas.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-
-    setState(() => _salvando = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Cadastro concluído! Entre com seu e-mail.'),
-      ),
-    );
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+  void _mostrarErro(String mensagem) {
+    if (mounted) setState(() => _erro = mensagem);
   }
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(canPop: !_salvando, child: _pagina());
+  }
+
+  Widget _pagina() {
     return SambaPagina(
-      cabecalho: const SambaTopo(titulo: 'Cadastro'),
+      cabecalho: SambaTopo(titulo: 'Cadastro', mostrarVoltar: !_salvando),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -86,14 +117,17 @@ class _InfoViewState extends State<InfoView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Dados do Atleta',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.azulEscuro,
+              const Flexible(
+                child: Text(
+                  'Dados do Atleta',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.azulEscuro,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,

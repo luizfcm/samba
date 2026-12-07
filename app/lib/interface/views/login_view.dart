@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../nucleo/autenticacao/servico_autenticacao.dart';
 import '../core/app_colors.dart';
+import '../core/validacoes.dart';
 import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_campo.dart';
 import '../core/widgets/samba_pagina.dart';
 
 class LoginView extends StatefulWidget {
-  const LoginView({super.key});
+  const LoginView({super.key, required this.autenticacao});
+
+  final ServicoAutenticacao autenticacao;
 
   @override
   State<LoginView> createState() => _LoginViewState();
@@ -16,6 +21,7 @@ class _LoginViewState extends State<LoginView> {
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
   bool _ocultarSenha = true;
+  bool _entrando = false;
   String? _erro;
 
   @override
@@ -25,7 +31,8 @@ class _LoginViewState extends State<LoginView> {
     super.dispose();
   }
 
-  void _entrar() {
+  Future<void> _entrar() async {
+    if (_entrando) return;
     final email = _emailController.text.trim();
     final senha = _senhaController.text;
 
@@ -34,8 +41,32 @@ class _LoginViewState extends State<LoginView> {
       return;
     }
 
-    setState(() => _erro = null);
-    Navigator.pushReplacementNamed(context, '/home');
+    if (!emailValido(email)) {
+      setState(() => _erro = 'Informe um e-mail válido');
+      return;
+    }
+
+    setState(() {
+      _erro = null;
+      _entrando = true;
+    });
+    try {
+      await widget.autenticacao.entrar(email: email, senha: senha);
+    } on AuthException catch (erro) {
+      _mostrarErro(switch (erro.code) {
+        'email_not_confirmed' => 'Confirme seu e-mail antes de entrar.',
+        'invalid_credentials' => 'E-mail ou senha incorretos.',
+        _ => 'Não foi possível entrar. Tente novamente.',
+      });
+    } catch (_) {
+      _mostrarErro('Não foi possível entrar. Verifique sua conexão.');
+    } finally {
+      if (mounted) setState(() => _entrando = false);
+    }
+  }
+
+  void _mostrarErro(String mensagem) {
+    if (mounted) setState(() => _erro = mensagem);
   }
 
   @override
@@ -82,7 +113,9 @@ class _LoginViewState extends State<LoginView> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => Navigator.pushNamed(context, '/esquecisenha'),
+              onPressed: _entrando
+                  ? null
+                  : () => Navigator.pushNamed(context, '/esquecisenha'),
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.azulEscuro,
                 minimumSize: const Size(48, 48),
@@ -94,7 +127,12 @@ class _LoginViewState extends State<LoginView> {
             ),
           ),
           const SizedBox(height: 4),
-          SambaBotao(rotulo: 'Entrar', onPressed: _entrar),
+          SambaBotao(
+            rotulo: 'Entrar',
+            rotuloCarregando: 'Entrando...',
+            carregando: _entrando,
+            onPressed: _entrar,
+          ),
           const Spacer(),
           const SizedBox(height: 24),
           const Text(
@@ -109,7 +147,9 @@ class _LoginViewState extends State<LoginView> {
           const SizedBox(height: 10),
           SambaBotaoContorno(
             rotulo: 'Criar conta',
-            onPressed: () => Navigator.pushNamed(context, '/criarconta'),
+            onPressed: _entrando
+                ? null
+                : () => Navigator.pushNamed(context, '/criarconta'),
           ),
         ],
       ),
