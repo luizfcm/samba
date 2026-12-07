@@ -47,18 +47,20 @@ void main() {
       expect(find.text('Altura média'), findsOneWidget);
       expect(find.text('33,1 cm'), findsOneWidget);
       expect(find.text('Velocidade de decolagem'), findsOneWidget);
-      expect(find.text('2,6 m/s'), findsOneWidget);
+      expect(find.text('2,63 m/s'), findsOneWidget);
       expect(find.text('Potência estimada'), findsOneWidget);
       expect(find.text('3450 W'), findsOneWidget);
+      expect(
+        find.text('potência de pico estimada · melhor salto'),
+        findsOneWidget,
+      );
       expect(find.text('Índice de fadiga'), findsOneWidget);
       expect(find.text('6,2 %'), findsOneWidget);
       expect(find.text('Tempo de voo'), findsOneWidget);
       expect(find.text('0,54 s'), findsOneWidget);
     });
 
-    testWidgets('não mostra as métricas que dependem da força', (
-      tester,
-    ) async {
+    testWidgets('não mostra as métricas que dependem da força', (tester) async {
       await _mostrar(tester, _salto());
 
       expect(find.text('Massa corporal'), findsNothing);
@@ -99,16 +101,10 @@ void main() {
   });
 
   group('CartoesResumo: isometria', () {
-    testWidgets('mostra o destaque no cartão de força de pico', (
-      tester,
-    ) async {
+    testWidgets('mostra o destaque no cartão de força de pico', (tester) async {
       await _mostrar(
         tester,
-        const ResumoIsometria(
-          maiorPicoN: 812,
-          mediaPicosN: 790,
-          repeticoes: 3,
-        ),
+        const ResumoIsometria(maiorPicoN: 812, mediaPicosN: 790, repeticoes: 3),
         destaque: '812 N',
       );
 

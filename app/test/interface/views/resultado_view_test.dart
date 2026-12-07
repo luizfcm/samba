@@ -32,6 +32,7 @@ Future<void> abrirResultado(
   WidgetTester tester,
   SessaoMedicao sessao, {
   String? usuarioAtual = 'atleta-a',
+  bool somenteLeitura = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -44,7 +45,11 @@ Future<void> abrirResultado(
           onPressed: () => Navigator.pushNamed(
             contexto,
             '/resultado',
-            arguments: {'sessao': sessao, 'usuarioDaSessao': 'atleta-a'},
+            arguments: {
+              'sessao': sessao,
+              'usuarioDaSessao': 'atleta-a',
+              'somenteLeitura': somenteLeitura,
+            },
           ),
           child: const Text('abrir'),
         ),
@@ -151,10 +156,31 @@ void main() {
       for (final titulo in metricasDaForca) {
         expect(find.text(titulo), findsNothing, reason: titulo);
       }
-      expect(find.textContaining('não bateu com o tempo de voo'), findsNothing);
     });
 
-    testWidgets('oculta as métricas de força quando ela não bate com o voo', (
+    for (final somenteLeitura in [false, true]) {
+      testWidgets('mostra a nota fixa do tempo de voo no salto '
+          '(somenteLeitura=$somenteLeitura)', (tester) async {
+        await abrirResultado(
+          tester,
+          criarSessao(Exercicio.salto, gerarSerieSalto(ruidoN: 0)),
+          somenteLeitura: somenteLeitura,
+        );
+        expect(find.text('Medidas pelo tempo de voo.'), findsOneWidget);
+      });
+    }
+
+    testWidgets('não mostra a nota do tempo de voo na isometria', (
+      tester,
+    ) async {
+      await abrirResultado(
+        tester,
+        criarSessao(Exercicio.remada, gerarSerieIsometria(ruidoN: 0)),
+      );
+      expect(find.text('Medidas pelo tempo de voo.'), findsNothing);
+    });
+
+    testWidgets('sem aviso de força quando ela não bate com o voo', (
       tester,
     ) async {
       final forcasN = gerarSerieSalto(saltos: 2, ruidoN: 0);
@@ -171,10 +197,7 @@ void main() {
       for (final titulo in metricasDaForca) {
         expect(find.text(titulo), findsNothing, reason: titulo);
       }
-      expect(
-        find.textContaining('não bateu com o tempo de voo'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('não bateu com o tempo de voo'), findsNothing);
     });
   });
 }

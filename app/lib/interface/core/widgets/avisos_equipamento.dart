@@ -54,8 +54,7 @@ class AvisosEquipamento extends StatelessWidget {
 
 /// Avisos da medição já feita, para o resultado: amostras acima do limite da
 /// célula, amostras com erro no conversor, calibração de fábrica, medição
-/// interrompida, falha ao parar o equipamento e força do salto que não bate
-/// com o tempo de voo.
+/// interrompida e falha ao parar o equipamento.
 class AvisosResultado extends StatelessWidget {
   const AvisosResultado({
     super.key,
@@ -64,7 +63,6 @@ class AvisosResultado extends StatelessWidget {
     this.semCalibracao = false,
     this.motivoInterrupcao,
     this.avisoFinalizacao,
-    this.saltosComForcaInconsistente = 0,
   });
 
   final int amostrasSaturadas;
@@ -72,7 +70,6 @@ class AvisosResultado extends StatelessWidget {
   final bool semCalibracao;
   final String? motivoInterrupcao;
   final String? avisoFinalizacao;
-  final int saltosComForcaInconsistente;
 
   @override
   Widget build(BuildContext context) {
@@ -103,13 +100,6 @@ class AvisosResultado extends StatelessWidget {
         _Aviso(
           nivel: _NivelAviso.atencao,
           texto: 'O equipamento não confirmou a parada: $finalizacao',
-        ),
-      if (saltosComForcaInconsistente > 0)
-        const _Aviso(
-          nivel: _NivelAviso.atencao,
-          texto:
-              'A leitura de força da plataforma não bateu com o tempo de '
-              'voo. As métricas de força foram ocultadas; as alturas valem.',
         ),
       if (semCalibracao)
         const _Aviso(

@@ -67,7 +67,7 @@ class CartoesResumo extends StatelessWidget {
           ),
           SambaMetrica(
             titulo: 'Velocidade de decolagem',
-            valor: formatarValor(r.velocidadeDecolagemMs, 1, 'm/s'),
+            valor: formatarValor(r.velocidadeDecolagemMs, 2, 'm/s'),
             subtitulo: 'pelo tempo de voo · melhor salto',
           ),
           SambaMetrica(
@@ -75,7 +75,7 @@ class CartoesResumo extends StatelessWidget {
             valor: formatarValor(r.potenciaEstimadaW, 0, 'W'),
             subtitulo: r.potenciaEstimadaW == null && r.melhorAlturaM != null
                 ? 'informe sua massa corporal no perfil'
-                : 'estimativa da propulsão · melhor salto',
+                : 'potência de pico estimada · melhor salto',
           ),
           SambaMetrica(
             titulo: 'Índice de fadiga',
