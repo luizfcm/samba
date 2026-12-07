@@ -16,6 +16,8 @@ força_mN = (contagens − deslocamento) × fator
 
 O firmware arredonda o resultado para o inteiro mais próximo antes de enviá-lo em `force_mN`. O deslocamento é expresso em contagens do ADC e o fator em mN por contagem. SET_CALIBRACAO grava os dois valores; TARE grava as contagens atuais como novo deslocamento e mantém o fator.
 
+O sinal do fator define a convenção de tração positiva: ele é positivo quando tracionar a célula aumenta as contagens e negativo quando as diminui. Sem calibração, o fator nominal já sai com esse sinal. Uma calibração com massa conhecida precisa do sentido da carga, tração (massa pendurada) ou compressão (massa sobre a plataforma), para gravar o fator com o sinal certo; um fator único vale para os dois sentidos.
+
 ## Formato binário
 
 Cada pacote reúne N amostras consecutivas: um cabeçalho de 16 bytes seguido de N blocos de 6 bytes, num total de `16 + 6 × N` bytes. Os campos multibyte usam little-endian.
@@ -65,6 +67,7 @@ O AVDD só é medido no START e a cada 2 s com a aquisição parada.
 | Medição | `1d770002-fc8b-4e8e-aa34-c86e1b9eeaf5` | Notify |
 | Controle | `1d770003-fc8b-4e8e-aa34-c86e1b9eeaf5` | Write |
 | Estado | `1d770004-fc8b-4e8e-aa34-c86e1b9eeaf5` | Read, Notify |
+| Bateria | `1d770005-fc8b-4e8e-aa34-c86e1b9eeaf5` | Read, Notify |
 
 O equipamento se anuncia com o nome `SAMBA` e o UUID do serviço. A característica Medição notifica os pacotes descritos acima. Uma desconexão faz o firmware parar a aquisição sozinho.
 
@@ -99,6 +102,36 @@ A característica Estado tem 13 bytes em little-endian:
 `version` é a versão do protocolo, 2. `status` usa os mesmos bits do pacote de medição. `rate_hz` é a taxa nominal de amostragem em hertz, 1200; o tempo das amostras vem sempre dos timestamps. `calibration_factor` é o fator em mN por contagem e `calibration_offset` é o deslocamento em contagens, gravados por SET_CALIBRACAO; o deslocamento também é gravado por TARE.
 
 A característica notifica o aplicativo quando `status`, `calibration_factor` ou `calibration_offset` mudam, e pode ser lida a qualquer momento.
+
+## Bateria
+
+A característica Bateria tem 13 bytes em little-endian e é atualizada a cada segundo pelo INA226, que mede a tensão do pack e a corrente de todo o equipamento. A notificação tem a menor prioridade: só sai com buffers livres no rádio e nunca atrasa a Medição. A leitura devolve sempre o último valor.
+
+| Offset | Bytes | Campo | Tipo |
+|---:|---:|---|---|
+| 0 | 1 | version | uint8 |
+| 1 | 1 | flags | uint8 |
+| 2 | 2 | voltage_mV | uint16 |
+| 4 | 2 | current_0_1mA | int16 |
+| 6 | 2 | power_mW | uint16 |
+| 8 | 1 | charge_pct | uint8 |
+| 9 | 2 | runtime_min | uint16 |
+| 11 | 2 | consumed_mAh | uint16 |
+
+`version` é 1. `current_0_1mA` está em décimos de mA. `charge_pct` vale 255 quando a carga é desconhecida, e `runtime_min` vale 65535 quando a autonomia é desconhecida.
+
+| Bit de flags | Significado |
+|---:|---|
+| 0 | INA226 respondendo; desligado, os demais campos devem ser ignorados |
+| 1 | Carga estimada pela tensão, sem o contador de mAh desde uma carga completa |
+| 2 | Bateria fraca: abaixo de 10,2 V, desliga acima de 10,4 V |
+| 3 | Bateria crítica: abaixo de 9,6 V por 10 s; o firmware para a aquisição sozinho |
+| 4 | Sem bateria: abaixo de 6 V, equipamento só no USB |
+| 5 | Estouro no cálculo de corrente ou potência do INA226 |
+| 6 | Carregando: tensão subindo com o carregador conectado; carga e autonomia desconhecidas |
+| 7 | Reservado |
+
+Com a bateria crítica, o bit 5 do Estado desliga sem STOP do aplicativo.
 
 ## Implementação no aplicativo
 

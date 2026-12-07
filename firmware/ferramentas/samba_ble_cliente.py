@@ -11,7 +11,7 @@ Exemplos:
   python samba_ble_cliente.py --tara --segundos 30 --csv salto.csv
   python samba_ble_cliente.py --tara --segundos 20 --ao-vivo --csv coleta.csv   # grafico ao vivo
   python samba_ble_cliente.py --bruto --segundos 5    # contagens cruas do ADC
-  python samba_ble_cliente.py --calibrar-kg 20        # tara + massa conhecida -> SET_CALIBRACAO
+  python samba_ble_cliente.py --calibrar-kg 20 --sentido tracao   # 1 ponto -> SET_CALIBRACAO (varios: calibracao.py)
   python samba_ble_cliente.py --cal 9.133 -12345 --segundos 0   # grava calibracao e sai
 """
 
@@ -327,16 +327,19 @@ def pede_intervalo_curto(cliente):
         return None
 
 
-async def espera_fim_do_fluxo(contador, limite=90.0):
+async def espera_fim_do_fluxo(contador, limite=90.0, silencio=0.6):
     """Depois do STOP a placa ainda entrega as leituras que estavam na fila (ate 60 s de leituras se o radio
-    ficou lento). Espera os pacotes pararem de chegar. contador() devolve o total de pacotes recebidos."""
+    ficou lento). Espera 'silencio' segundos sem pacotes. contador() devolve o total de pacotes recebidos."""
     t0 = time.perf_counter()
-    antes = contador()
+    antes = n = contador()
+    ultimo = t0
     while time.perf_counter() - t0 < limite:
-        n = contador()
-        await asyncio.sleep(0.6)
-        if contador() == n:
-            return contador() - antes
+        await asyncio.sleep(0.1)
+        if contador() != n:
+            n = contador()
+            ultimo = time.perf_counter()
+        elif time.perf_counter() - ultimo >= silencio:
+            return n - antes
     return None
 
 
@@ -376,7 +379,7 @@ async def principal(args):
             await asyncio.sleep(0.5)
 
         if args.calibrar_kg:
-            await calibra(cli, col, args.calibrar_kg)
+            await calibra(cli, col, args.calibrar_kg, args.sentido)
             await asyncio.sleep(0.5)
 
         if args.segundos > 0:
@@ -425,9 +428,9 @@ async def principal(args):
     return 0
 
 
-async def calibra(cli, col, kg):
+async def calibra(cli, col, kg, sentido):
     """O mesmo fluxo que o app pode usar: modo bruto, media sem carga, media com massa, SET_CALIBRACAO."""
-    print("\n== Calibracao com %.3f kg ==" % kg)
+    print("\n== Calibracao com %.3f kg em %s ==" % (kg, sentido))
     await comando(cli, OP_MODO_BRUTO, 1)
     col.zera()
     await comando(cli, OP_START)
@@ -452,7 +455,7 @@ async def calibra(cli, col, kg):
     if abs(carga - zero) < 100:
         print("ERRO: a leitura nao mudou o suficiente (zero=%.1f, carga=%.1f)." % (zero, carga))
         return
-    fator = kg * G * 1000.0 / (carga - zero)
+    fator = (1.0 if sentido == "tracao" else -1.0) * kg * G * 1000.0 / (carga - zero)  # tracao positiva
     desloc = int(round(zero))
     print("zero = %.1f contagens, carga = %.1f contagens -> fator %.7f mN/contagem" % (zero, carga, fator))
     await comando(cli, OP_SET_CAL, *struct.pack("<fi", fator, desloc), rotulo="SET_CALIBRACAO gravado")
@@ -469,6 +472,8 @@ def argumentos():
                    help="grafico em tempo real (mV/V) durante a coleta; precisa de matplotlib")
     p.add_argument("--cal", nargs=2, type=float, metavar=("FATOR", "DESLOCAMENTO"), help="SET_CALIBRACAO")
     p.add_argument("--calibrar-kg", type=float, help="calibra com massa conhecida (interativo)")
+    p.add_argument("--sentido", choices=["tracao", "compressao"], default="tracao",
+                   help="com --calibrar-kg: massa pendurada (tracao) ou sobre a plataforma (compressao)")
     return p.parse_args()
 
 
