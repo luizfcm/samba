@@ -65,40 +65,28 @@ class CartoesResumo extends StatelessWidget {
             valor: formatarAlturaCm(r.alturaMediaM),
             subtitulo: 'média de ${r.saltos} saltos',
           ),
-          if (r.saltosComForcaInconsistente == 0)
-            SambaMetrica(
-              titulo: 'Massa corporal',
-              valor: formatarValor(r.massaKg, 1, 'kg'),
-              subtitulo: 'medida parada antes dos saltos',
-            ),
+          SambaMetrica(
+            titulo: 'Velocidade de decolagem',
+            valor: formatarValor(r.velocidadeDecolagemMs, 2, 'm/s'),
+            subtitulo: 'pelo tempo de voo · melhor salto',
+          ),
+          SambaMetrica(
+            titulo: 'Potência estimada',
+            valor: formatarValor(r.potenciaEstimadaW, 0, 'W'),
+            subtitulo: r.potenciaEstimadaW == null && r.melhorAlturaM != null
+                ? 'informe sua massa corporal no perfil'
+                : 'potência de pico estimada · melhor salto',
+          ),
           SambaMetrica(
             titulo: 'Índice de fadiga',
             valor: formatarValor(r.indiceFadigaPercentual, 1, '%'),
             subtitulo: 'queda em relação ao melhor salto',
           ),
-          // Dependem da força; ocultos quando ela não bate com o voo.
-          if (r.saltosComForcaInconsistente == 0) ...[
-            SambaMetrica(
-              titulo: 'Potência média concêntrica',
-              valor: formatarValor(r.potenciaMediaConcentricaW, 0, 'W'),
-              subtitulo: 'fase de propulsão · melhor salto',
-            ),
-            SambaMetrica(
-              titulo: 'Impulso concêntrico',
-              valor: formatarValor(r.impulsoConcentricoNs, 0, 'N·s'),
-              subtitulo: 'força líquida na propulsão · melhor salto',
-            ),
-            SambaMetrica(
-              titulo: 'Tempo de frenagem',
-              valor: formatarValor(r.tempoFrenagemS, 2, 's'),
-              subtitulo: 'desaceleração excêntrica · melhor salto',
-            ),
-            SambaMetrica(
-              titulo: 'RFD de frenagem',
-              valor: formatarValor(r.rfdFrenagemNPorS, 0, 'N/s'),
-              subtitulo: 'taxa de força na frenagem · melhor salto',
-            ),
-          ],
+          SambaMetrica(
+            titulo: 'Tempo de voo',
+            valor: formatarValor(r.tempoVooS, 2, 's'),
+            subtitulo: 'melhor salto',
+          ),
         ],
       ),
       ResumoNaoProcessado(:final motivo) => Text(

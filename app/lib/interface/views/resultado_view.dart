@@ -252,16 +252,22 @@ class _ResultadoViewState extends State<ResultadoView> {
                             semCalibracao: _semCalibracao,
                             motivoInterrupcao: _motivoInterrupcao,
                             avisoFinalizacao: _avisoFinalizacao,
-                            saltosComForcaInconsistente: switch (_resumo) {
-                              ResumoSalto(:final saltosComForcaInconsistente) =>
-                                saltosComForcaInconsistente,
-                              _ => 0,
-                            },
                           ),
                           CartoesResumo(
                             resumo: _resumo,
                             destaque: formatarDestaque(_destaque),
                           ),
+                          if (_resumo is ResumoSalto) ...[
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Medidas pelo tempo de voo.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.cinza,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

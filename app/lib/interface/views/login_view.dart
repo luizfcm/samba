@@ -110,23 +110,7 @@ class _LoginViewState extends State<LoginView> {
             ),
           ),
           if (_erro != null) SambaErro(_erro!),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _entrando
-                  ? null
-                  : () => Navigator.pushNamed(context, '/esquecisenha'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.azulEscuro,
-                minimumSize: const Size(48, 48),
-              ),
-              child: const Text(
-                'Esqueci a senha',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 24),
           SambaBotao(
             rotulo: 'Entrar',
             rotuloCarregando: 'Entrando...',
