@@ -50,7 +50,7 @@ arduino-cli upload  --fqbn esp32:esp32:esp32s3:PSRAM=opi -p COM6 samba_firmware
 **Fluxo de dados**
 - O pacote só é notificado se sobrarem buffers no `msys_1` da NimBLE (reserva de 4). Assim, as respostas aos comandos nunca ficam sem buffer (erro ATT 0x11).
 - **Rádio mais lento que a aquisição:** as amostras esperam na fila e chegam atrasadas, mas chegam todas. Com a conexão viva, nenhum pacote é descartado.
-- **Depois do STOP:** a placa ainda entrega o que estava na fila (até 60 s de leituras). O cliente só deve desconectar quando os pacotes pararem de chegar.
+- **Depois do STOP:** a placa ainda entrega o que estava na fila (até 60 s de leituras). O bit 5 do Estado só desliga depois do último pacote: é ele que indica o fim da coleta. A desconexão descarta a fila.
 - **Conexões:** a conexão ativa é a do cliente que assina a Medição. Uma segunda conexão do mesmo central não altera o MTU nem o handle da ativa. Se ninguém estiver recebendo e o anúncio tiver parado, ele é religado.
 
 **Decisões não descritas no protocolo v2**

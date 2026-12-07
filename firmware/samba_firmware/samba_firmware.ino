@@ -75,6 +75,7 @@ std::atomic<int32_t> deslocamento{0};
 std::atomic<bool> temCalibracao{false};
 std::atomic<bool> modoBruto{false};
 std::atomic<bool> rodando{false};
+std::atomic<bool> entregando{false};  // ainda ha amostras na fila ou no pacote: bit 5 do Estado continua ligado
 std::atomic<uint16_t> statusBase{ST_SEM_CAL};
 std::atomic<uint16_t> sessaoAtual{0};
 std::atomic<bool> satAtual{false}, satRecente{false};
@@ -707,6 +708,9 @@ void servicoMedicao() {
     pac.limpa();
     pronto = false;
   }
+  // Bit 5 do Estado: so desliga depois do ultimo pacote (protocolo v2). Avaliado depois do envio,
+  // o servicoEstado notifica o fim da fila depois da ultima notificacao de Medicao.
+  entregando = pronto || temSobra || pac.quantidade() > 0 || uxQueueMessagesWaiting(filaAmostras) > 0;
 }
 
 void servicoEstado() {
@@ -720,7 +724,8 @@ void servicoEstado() {
     ultimoSatMs = agora;
     bitSat = satRecente.exchange(false) ? ST_SATURACAO : 0;
   }
-  uint16_t st = statusBase.load() | bitSat;
+  bool pendente = entregando || uxQueueMessagesWaiting(filaAmostras) > 0;
+  uint16_t st = statusBase.load() | bitSat | (pendente ? ST_AQUISICAO : 0);
   float f = fator.load();
   int32_t d = deslocamento.load();
   bool mudou = st != ultSt || f != ultF || d != ultD;
