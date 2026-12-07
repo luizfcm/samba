@@ -4,7 +4,7 @@ Aplicativo Flutter do SAMBA para Android, identificado pelo pacote Dart `samba_a
 
 ## O que o app faz
 
-- **Conta:** o uso exige login. O cadastro pede nome, e-mail, senha, peso e altura, que ficam na conta do Supabase e aparecem no perfil.
+- **Conta:** o uso exige login. O cadastro pede nome, e-mail, senha, peso e altura, que ficam na conta do Supabase e aparecem no perfil. Nome, peso e altura podem ser editados no perfil, e a alteração é salva na conta.
 - **Conexão com a plataforma:** busca o equipamento pelo Bluetooth, conecta, tara e mostra o estado e a carga da bateria.
 - **Exercícios:** remada e extensora são processadas como isometria (pico, média dos picos, RFD, força sustentada e variabilidade); o salto vertical, pelo tempo de voo.
 - **Medição:** curva de força ao vivo, com força-alvo opcional.
@@ -28,7 +28,7 @@ O modo de dados simulados, para demonstrar o app sem o equipamento, só existe n
 
 ## Salto
 
-A altura do salto, a altura média e o índice de fadiga vêm só do tempo de voo, porque a força absoluta medida pela plataforma ainda não é confiável. As métricas que dependem da força (massa, potência, impulso e frenagem) só aparecem quando a altura calculada pela força confere com a do voo; caso contrário, a tela de resultado mostra um aviso e as oculta. As coletas reais usadas como referência estão em `test/dados_reais/`, e as fórmulas, em [Métricas de força](../docs/metrics.md).
+No salto, o app mostra só as métricas do tempo de voo: altura do melhor salto, altura média, velocidade de decolagem, potência estimada (equação de Sayers, com o peso da conta), índice de fadiga e tempo de voo. A força absoluta medida pela plataforma ainda não é confiável: o processador continua calculando as métricas de força e marca os saltos em que ela não confere com o voo, mas elas não são exibidas. As coletas reais de referência estão em `test/dados_reais/`, e as fórmulas, em [Métricas de força](../docs/metrics.md).
 
 ## Conta e Supabase
 
