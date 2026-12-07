@@ -138,7 +138,8 @@ ResumoSessao _resumirSalto(
       duracaoUs < processador.duracaoJanelaPesoUs
           ? 'A medição terminou antes do primeiro segundo parado na plataforma.'
           : 'Não houve um momento com a pessoa parada na plataforma para '
-                'estimar a massa.',
+                'estimar a massa. Faça a tara com a plataforma vazia e fique '
+                'parado por 5 s antes de saltar.',
     );
   }
   final melhor = resultado.melhorSalto;
