@@ -22,9 +22,10 @@ import '../core/widgets/samba_pagina.dart';
 import '../core/widgets/avisos_equipamento.dart';
 
 class ResultadoView extends StatefulWidget {
-  const ResultadoView({super.key, required this.banco});
+  const ResultadoView({super.key, required this.banco, this.massaCorporalKg});
 
   final BancoLocal banco;
+  final double? massaCorporalKg;
 
   @override
   State<ResultadoView> createState() => _ResultadoViewState();
@@ -78,7 +79,7 @@ class _ResultadoViewState extends State<ResultadoView> {
       for (final ponto in reduzirCurva(sessao.amostras))
         FlSpot(ponto.tempoS, ponto.forcaN),
     ];
-    _resumo = resumirSessao(sessao);
+    _resumo = resumirSessao(sessao, massaCorporalKg: widget.massaCorporalKg);
     _destaque ??= destaqueDoResumo(_resumo);
   }
 
