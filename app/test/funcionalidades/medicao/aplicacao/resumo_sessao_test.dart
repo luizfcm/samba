@@ -156,7 +156,12 @@ void main() {
       final curta = resumirSessao(criarSessao(Exercicio.remada, [10]));
 
       expect(semRepouso, isA<ResumoNaoProcessado>());
-      expect((semRepouso as ResumoNaoProcessado).motivo, isNotEmpty);
+      expect(
+        (semRepouso as ResumoNaoProcessado).motivo,
+        'Não houve um momento com a pessoa parada na plataforma para estimar '
+        'a massa. Faça a tara com a plataforma vazia e fique parado por 5 s '
+        'antes de saltar.',
+      );
       expect(curta, isA<ResumoNaoProcessado>());
     });
 
