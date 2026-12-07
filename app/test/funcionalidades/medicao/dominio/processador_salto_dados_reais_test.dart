@@ -48,6 +48,21 @@ void main() {
 
       expect(resultado.saltos.single.tempoVooS, closeTo(0.450, 0.002));
     });
+
+    // Saltos contínuos: só alguns têm 1 s parado antes, mas todos contam.
+    for (final (nome, saltos, melhorVooS) in [
+      ('samba_salto_2026-12-07_12-38-35.csv', 5, 0.5694),
+      ('samba_salto_2026-12-07_12-40-33.csv', 8, 0.5660),
+      ('samba_salto_2026-12-07_12-41-30.csv', 8, 0.5625),
+    ]) {
+      test('conta todos os voos da coleta $nome', () {
+        final resultado = processarColeta(nome);
+
+        expect(resultado.saltos, hasLength(saltos));
+        expect(resultado.melhorSalto!.tempoVooS, closeTo(melhorVooS, 0.002));
+        expect(resultado.indiceFadigaPercentual, isNotNull);
+      });
+    }
   });
 
   group('resumirSessao', () {
