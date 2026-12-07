@@ -1,24 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../nucleo/autenticacao/peso_da_conta.dart';
+import '../../nucleo/autenticacao/servico_autenticacao.dart';
 import '../core/app_colors.dart';
+import '../core/formatacao.dart';
+import '../core/widgets/samba_botao.dart';
 import '../core/widgets/samba_cartao.dart';
 import '../core/widgets/samba_pagina.dart';
+import 'editar_perfil_view.dart';
 
+/// Mostra os dados da conta atual, relidos a cada construção.
 class PerfilView extends StatefulWidget {
-  const PerfilView({
-    super.key,
-    this.nome = 'Atleta SAMBA',
-    required this.email,
-    required this.aoSair,
-    this.alturaCm,
-    this.pesoKg,
-  });
+  const PerfilView({super.key, required this.autenticacao});
 
-  final String nome;
-  final String email;
-  final double? alturaCm;
-  final double? pesoKg;
-  final Future<void> Function() aoSair;
+  final ServicoAutenticacao autenticacao;
 
   @override
   State<PerfilView> createState() => _PerfilViewState();
@@ -29,17 +24,27 @@ class _PerfilViewState extends State<PerfilView> {
 
   String _medida(double? valor, String unidade) {
     if (valor == null) return 'Não informada';
-    final texto = valor == valor.roundToDouble()
-        ? valor.round().toString()
-        : valor.toStringAsFixed(1).replaceAll('.', ',');
-    return '$texto $unidade';
+    return '${formatarNumeroCurto(valor)} $unidade';
+  }
+
+  Future<void> _editar() async {
+    final salvou = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditarPerfilView(autenticacao: widget.autenticacao),
+      ),
+    );
+    if (salvou != true || !mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Dados atualizados')));
   }
 
   Future<void> _sair() async {
     if (_saindo) return;
     setState(() => _saindo = true);
     try {
-      await widget.aoSair();
+      await widget.autenticacao.sair();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -54,6 +59,10 @@ class _PerfilViewState extends State<PerfilView> {
 
   @override
   Widget build(BuildContext context) {
+    final conta = widget.autenticacao.usuarioAtual;
+    final dados = conta?.userMetadata;
+    final nome = dados?['nome'];
+    final altura = dados?['altura_cm'];
     return SambaPagina(
       cabecalho: const SambaTopo(titulo: 'Perfil do Atleta'),
       child: Column(
@@ -68,7 +77,7 @@ class _PerfilViewState extends State<PerfilView> {
           ),
           const SizedBox(height: 12),
           Text(
-            widget.nome,
+            nome is String ? nome : 'Atleta SAMBA',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.azulEscuro,
@@ -77,15 +86,29 @@ class _PerfilViewState extends State<PerfilView> {
             ),
           ),
           const SizedBox(height: 28),
-          _CampoPerfil(rotulo: 'E-mail', valor: widget.email),
+          _CampoPerfil(
+            rotulo: 'E-mail',
+            valor: conta?.email ?? 'E-mail indisponível',
+          ),
           const SizedBox(height: 12),
-          _CampoPerfil(rotulo: 'Altura', valor: _medida(widget.alturaCm, 'cm')),
+          _CampoPerfil(
+            rotulo: 'Altura',
+            valor: _medida(
+              altura is num && altura.isFinite ? altura.toDouble() : null,
+              'cm',
+            ),
+          ),
           const SizedBox(height: 12),
           _CampoPerfil(
             rotulo: 'Massa Corporal',
-            valor: _medida(widget.pesoKg, 'kg'),
+            valor: _medida(pesoDaConta(dados), 'kg'),
           ),
           const Spacer(),
+          SambaBotao(
+            rotulo: 'Editar dados',
+            onPressed: _saindo ? null : _editar,
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             height: 52,
             child: OutlinedButton(

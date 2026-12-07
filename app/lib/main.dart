@@ -163,21 +163,7 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
             sincronizacao: _sincronizacao,
           ),
         ),
-        '/perfil': proteger((_) {
-          final conta = autenticacao.usuarioAtual!;
-          final dados = conta.userMetadata;
-          final nome = dados?['nome'];
-          final altura = dados?['altura_cm'];
-          return PerfilView(
-            nome: nome is String ? nome : 'Atleta SAMBA',
-            email: conta.email ?? 'E-mail indisponível',
-            alturaCm: altura is num && altura.isFinite
-                ? altura.toDouble()
-                : null,
-            pesoKg: pesoDaConta(dados),
-            aoSair: autenticacao.sair,
-          );
-        }),
+        '/perfil': proteger((_) => PerfilView(autenticacao: autenticacao)),
         '/criarconta': (_) => CriarContaView(autenticacao: autenticacao),
         '/esquecisenha': (contexto) => const EsqueciSenhaView(),
       },
