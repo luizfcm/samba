@@ -14,6 +14,7 @@ import 'interface/views/perfil_view.dart';
 import 'interface/views/resultado_view.dart';
 import 'interface/views/splash_view.dart';
 import 'interface/views/teste_view.dart';
+import 'nucleo/autenticacao/peso_da_conta.dart';
 import 'nucleo/autenticacao/servico_autenticacao.dart';
 import 'nucleo/ble/conexao_equipamento_bluetooth.dart';
 import 'nucleo/persistencia/banco_local.dart';
@@ -146,7 +147,14 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
             usuarioAtual: _banco.usuarioAtual,
           ),
         ),
-        '/resultado': proteger((_) => ResultadoView(banco: _banco)),
+        '/resultado': proteger(
+          (_) => ResultadoView(
+            banco: _banco,
+            massaCorporalKg: pesoDaConta(
+              autenticacao.usuarioAtual?.userMetadata,
+            ),
+          ),
+        ),
         '/historico': proteger(
           (_) => HistoricoView(
             carregar: () => listarHistorico(_banco),
@@ -160,14 +168,13 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
           final dados = conta.userMetadata;
           final nome = dados?['nome'];
           final altura = dados?['altura_cm'];
-          final peso = dados?['peso_kg'];
           return PerfilView(
             nome: nome is String ? nome : 'Atleta SAMBA',
             email: conta.email ?? 'E-mail indisponível',
             alturaCm: altura is num && altura.isFinite
                 ? altura.toDouble()
                 : null,
-            pesoKg: peso is num && peso.isFinite ? peso.toDouble() : null,
+            pesoKg: pesoDaConta(dados),
             aoSair: autenticacao.sair,
           );
         }),

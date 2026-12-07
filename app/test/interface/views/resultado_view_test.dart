@@ -1,8 +1,10 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:samba_app/funcionalidades/medicao/aplicacao/resumo_sessao.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/exercicio.dart';
 import 'package:samba_app/funcionalidades/medicao/dominio/sessao_medicao.dart';
+import 'package:samba_app/interface/core/widgets/cartoes_resumo.dart';
 import 'package:samba_app/interface/core/widgets/samba_metrica.dart';
 import 'package:samba_app/interface/views/resultado_view.dart';
 import 'package:samba_app/nucleo/aquisicao/series_simuladas.dart';
@@ -33,12 +35,15 @@ Future<void> abrirResultado(
   SessaoMedicao sessao, {
   String? usuarioAtual = 'atleta-a',
   bool somenteLeitura = false,
+  double? massaCorporalKg,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       routes: {
-        '/resultado': (contexto) =>
-            ResultadoView(banco: BancoLocal(usuarioAtual: () => usuarioAtual)),
+        '/resultado': (contexto) => ResultadoView(
+          banco: BancoLocal(usuarioAtual: () => usuarioAtual),
+          massaCorporalKg: massaCorporalKg,
+        ),
       },
       home: Builder(
         builder: (contexto) => TextButton(
@@ -138,6 +143,33 @@ void main() {
       );
       expect(find.text('Índice de fadiga'), findsOneWidget);
       expect(find.byType(SambaMetrica), findsAtLeastNWidgets(4));
+    });
+
+    testWidgets('repassa a massa da conta ao resumo do salto', (tester) async {
+      await abrirResultado(
+        tester,
+        criarSessao(Exercicio.salto, gerarSerieSalto(ruidoN: 0)),
+        massaCorporalKg: 75,
+      );
+
+      final cartoes = tester.widget<CartoesResumo>(find.byType(CartoesResumo));
+      // h = 19,62 cm: 60,7 × 19,62 + 45,3 × 75 − 2055.
+      expect(
+        (cartoes.resumo as ResumoSalto).potenciaEstimadaW,
+        closeTo(2533.434, 1e-6),
+      );
+    });
+
+    testWidgets('sem massa da conta deixa a potência estimada nula', (
+      tester,
+    ) async {
+      await abrirResultado(
+        tester,
+        criarSessao(Exercicio.salto, gerarSerieSalto(ruidoN: 0)),
+      );
+
+      final cartoes = tester.widget<CartoesResumo>(find.byType(CartoesResumo));
+      expect((cartoes.resumo as ResumoSalto).potenciaEstimadaW, isNull);
     });
 
     testWidgets('mostra as métricas do voo quando a força bate com ele', (
