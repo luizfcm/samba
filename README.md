@@ -7,8 +7,8 @@ O Sistema de Avaliação de Movimento e Biomecânica Aplicada (SAMBA) é um proj
 - `app/`: aplicativo Flutter e testes.
 - `docs/`: arquitetura, protocolo BLE v2 e métricas.
 - `firmware/`: firmware do ESP32-S3, testes de bancada e ferramentas de teste no PC e no celular ([detalhes](firmware/README.md)).
-- `analysis/`: análises de sinais.
-- `data/raw/` e `data/processed/`: dados brutos e processados.
+- `Documentação Eletrônica/`: datasheets dos componentes, o esquemático da placa PIT_SAMBA_v2 e a lista de materiais.
+- `data/raw/` e `data/processed/`: pastas locais para coletas, fora do controle de versão; as coletas de referência do app ficam em `app/test/dados_reais/`.
 
 ## Execução e validação
 
@@ -34,6 +34,7 @@ Os testes da fonte simulada usam temporizadores reais, então o momento de cada 
 
 ## Documentação técnica
 
+- [Aplicativo](app/README.md)
 - [Arquitetura](docs/architecture.md)
 - [Protocolo BLE v2](docs/protocolo_ble_v2.md)
 - [Métricas de força](docs/metrics.md)
