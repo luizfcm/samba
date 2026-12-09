@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,6 +12,7 @@ import 'interface/views/historico_view.dart';
 import 'interface/views/home_view.dart';
 import 'interface/views/login_view.dart';
 import 'interface/views/medicao_view.dart';
+import 'interface/views/nova_senha_view.dart';
 import 'interface/views/perfil_view.dart';
 import 'interface/views/resultado_view.dart';
 import 'interface/views/splash_view.dart';
@@ -90,17 +93,44 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
   };
   bool _splashConcluida = false;
 
-  @override
-  Widget build(BuildContext contexto) => StreamBuilder<AuthState>(
-    stream: widget.autenticacao.mudancas,
-    builder: (context, _) => _aplicativo(),
-  );
+  /// O link de recuperação já entra na conta; até a senha nova ser salva, o
+  /// app mostra só a tela de nova senha.
+  bool _recuperacaoPendente = false;
+  late final StreamSubscription<AuthState> _mudancas;
 
-  Widget _aplicativo() {
+  @override
+  void initState() {
+    super.initState();
+    _mudancas = widget.autenticacao.mudancas.listen((estado) {
+      setState(() {
+        switch (estado.event) {
+          case AuthChangeEvent.passwordRecovery:
+            _recuperacaoPendente = true;
+          case AuthChangeEvent.signedOut:
+            _recuperacaoPendente = false;
+          default:
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _mudancas.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext contexto) {
     final autenticacao = widget.autenticacao;
     final gerenciador = widget.gerenciador;
     final usuario = autenticacao.usuarioAtual;
+    final recuperando = _recuperacaoPendente && usuario != null;
     Widget login(BuildContext _) => LoginView(autenticacao: autenticacao);
+    Widget novaSenha(BuildContext _) => NovaSenhaView(
+      autenticacao: autenticacao,
+      aoConcluir: () => setState(() => _recuperacaoPendente = false),
+    );
     Widget home(BuildContext _) =>
         widget.inicioAutenticado?.call(_banco) ??
         HomeView(gerenciador: gerenciador);
@@ -108,6 +138,7 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
       if (!_splashConcluida || autenticacao.usuarioAtual == null) {
         return login(contexto);
       }
+      if (_recuperacaoPendente) return novaSenha(contexto);
       return tela(contexto);
     };
 
@@ -117,14 +148,14 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
           aoConcluir: () => setState(() => _splashConcluida = true),
         );
       }
-      return autenticacao.usuarioAtual != null
-          ? home(contexto)
-          : login(contexto);
+      if (autenticacao.usuarioAtual == null) return login(contexto);
+      return _recuperacaoPendente ? novaSenha(contexto) : home(contexto);
     }
 
     return MaterialApp(
-      // Uma troca de conta precisa descartar as rotas da sessão anterior.
-      key: ValueKey((_splashConcluida, usuario?.id)),
+      // Uma troca de conta, ou o começo e o fim de uma recuperação de senha,
+      // descarta as rotas abertas e volta à rota inicial.
+      key: ValueKey((_splashConcluida, usuario?.id, recuperando)),
       title: 'SAMBA',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
@@ -165,7 +196,7 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
         ),
         '/perfil': proteger((_) => PerfilView(autenticacao: autenticacao)),
         '/criarconta': (_) => CriarContaView(autenticacao: autenticacao),
-        '/esquecisenha': (contexto) => const EsqueciSenhaView(),
+        '/esquecisenha': (_) => EsqueciSenhaView(autenticacao: autenticacao),
       },
     );
   }

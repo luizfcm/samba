@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../nucleo/autenticacao/servico_autenticacao.dart';
 import '../core/app_colors.dart';
 import '../core/validacoes.dart';
 import '../core/widgets/samba_botao.dart';
@@ -7,7 +9,9 @@ import '../core/widgets/samba_campo.dart';
 import '../core/widgets/samba_pagina.dart';
 
 class EsqueciSenhaView extends StatefulWidget {
-  const EsqueciSenhaView({super.key});
+  const EsqueciSenhaView({super.key, required this.autenticacao});
+
+  final ServicoAutenticacao autenticacao;
 
   @override
   State<EsqueciSenhaView> createState() => _EsqueciSenhaViewState();
@@ -26,6 +30,7 @@ class _EsqueciSenhaViewState extends State<EsqueciSenhaView> {
   }
 
   Future<void> _enviar() async {
+    if (_enviando) return;
     final email = _emailController.text.trim();
     if (!emailValido(email)) {
       setState(() => _erro = 'Informe um e-mail válido');
@@ -36,14 +41,34 @@ class _EsqueciSenhaViewState extends State<EsqueciSenhaView> {
       _erro = null;
       _enviando = true;
     });
-    // TODO(autenticação): pedir ao serviço de autenticação o link de recuperação de senha para este e-mail.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    String? erro;
+    try {
+      await widget.autenticacao.enviarRecuperacaoSenha(email);
+    } catch (falha) {
+      erro = _mensagemDeErro(falha);
+    }
     if (!mounted) return;
 
     setState(() {
       _enviando = false;
-      _enviado = true;
+      _erro = erro;
+      _enviado = erro == null;
     });
+  }
+
+  /// A confirmação não diz se a conta existe; os erros só falam do envio.
+  String _mensagemDeErro(Object falha) {
+    if (falha is AuthException) {
+      final mensagem = falha.message.toLowerCase();
+      if (falha.statusCode == '429' || mensagem.contains('rate limit')) {
+        return 'Muitos pedidos. Tente de novo mais tarde.';
+      }
+      if (falha.code == 'email_address_not_authorized' ||
+          mensagem.contains('email address not authorized')) {
+        return 'Não foi possível enviar o e-mail para este endereço.';
+      }
+    }
+    return 'Não foi possível enviar agora. Verifique a conexão.';
   }
 
   @override

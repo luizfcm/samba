@@ -4,6 +4,16 @@ bool emailValido(String email) => _formatoEmail.hasMatch(email.trim());
 
 const int tamanhoMinimoSenha = 6;
 
+/// Mesmas regras e mensagens da senha do cadastro; nulo quando vale.
+String? erroNovaSenha(String senha, String confirmacao) {
+  if (senha.isEmpty || confirmacao.isEmpty) return 'Preencha os dois campos';
+  if (senha.length < tamanhoMinimoSenha) {
+    return 'A senha deve ter pelo menos $tamanhoMinimoSenha caracteres';
+  }
+  if (senha != confirmacao) return 'As senhas não são iguais';
+  return null;
+}
+
 const double alturaMinimaCm = 100;
 const double alturaMaximaCm = 250;
 const double pesoMinimoKg = 20;

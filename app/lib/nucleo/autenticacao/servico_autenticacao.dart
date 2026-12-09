@@ -20,7 +20,20 @@ abstract interface class ServicoAutenticacao {
     required double alturaCm,
     required double pesoKg,
   });
+
+  /// Pede o e-mail com o link de recuperação; o link abre o app e chega como
+  /// [AuthChangeEvent.passwordRecovery] em [mudancas].
+  Future<void> enviarRecuperacaoSenha(String email);
+
+  /// Troca a senha da conta atual.
+  Future<void> redefinirSenha(String novaSenha);
 }
+
+/// No Android e no iOS, os links do e-mail voltam para o app.
+bool get _usaLinkDoApp =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 class AutenticacaoSupabase implements ServicoAutenticacao {
   AutenticacaoSupabase(this._auth);
@@ -48,15 +61,11 @@ class AutenticacaoSupabase implements ServicoAutenticacao {
     required String senha,
     required Map<String, dynamic> dadosAtleta,
   }) async {
-    final usaLinkDoApp =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
     final resposta = await _auth.signUp(
       email: email,
       password: senha,
       data: dadosAtleta,
-      emailRedirectTo: usaLinkDoApp ? 'samba-auth://confirmacao' : null,
+      emailRedirectTo: _usaLinkDoApp ? 'samba-auth://confirmacao' : null,
     );
     return resposta.session != null;
   }
@@ -76,5 +85,17 @@ class AutenticacaoSupabase implements ServicoAutenticacao {
         data: {'nome': nome, 'altura_cm': alturaCm, 'peso_kg': pesoKg},
       ),
     );
+  }
+
+  @override
+  Future<void> enviarRecuperacaoSenha(String email) =>
+      _auth.resetPasswordForEmail(
+        email,
+        redirectTo: _usaLinkDoApp ? 'samba-auth://recuperacao' : null,
+      );
+
+  @override
+  Future<void> redefinirSenha(String novaSenha) async {
+    await _auth.updateUser(UserAttributes(password: novaSenha));
   }
 }
