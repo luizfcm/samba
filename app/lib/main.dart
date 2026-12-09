@@ -196,7 +196,7 @@ class _AplicativoSambaState extends State<AplicativoSamba> {
         ),
         '/perfil': proteger((_) => PerfilView(autenticacao: autenticacao)),
         '/criarconta': (_) => CriarContaView(autenticacao: autenticacao),
-        '/esquecisenha': (contexto) => const EsqueciSenhaView(),
+        '/esquecisenha': (_) => EsqueciSenhaView(autenticacao: autenticacao),
       },
     );
   }
