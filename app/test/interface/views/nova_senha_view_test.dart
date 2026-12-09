@@ -48,6 +48,18 @@ void main() {
       expect(conclusoes, [1]);
     });
 
+    testWidgets('sair desiste da recuperação pela conta', (tester) async {
+      final auth = AutenticacaoFalsa(usuarioAtual: conta());
+      final conclusoes = await abrir(tester, auth);
+
+      await tester.tap(find.text('Sair'));
+      await tester.pumpAndSettle();
+
+      expect(auth.logouts, 1);
+      expect(auth.senhasRedefinidas, isEmpty);
+      expect(conclusoes, isEmpty);
+    });
+
     for (final (senha, confirmacao, mensagem) in [
       ('', '', 'Preencha os dois campos'),
       ('12345', '12345', 'A senha deve ter pelo menos 6 caracteres'),

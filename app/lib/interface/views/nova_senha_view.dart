@@ -70,6 +70,15 @@ class _NovaSenhaViewState extends State<NovaSenhaView> {
     }
   }
 
+  /// Desiste da recuperação: sem a conta, o app volta ao login.
+  Future<void> _sair() async {
+    try {
+      await widget.autenticacao.sair();
+    } catch (_) {
+      _mostrarErro('Não foi possível sair. Tente novamente.');
+    }
+  }
+
   void _mostrarErro(String mensagem) {
     if (!mounted) return;
     setState(() {
@@ -118,6 +127,20 @@ class _NovaSenhaViewState extends State<NovaSenhaView> {
           onSubmitted: (_) => _salvar(),
         ),
         if (_erro != null) SambaErro(_erro!),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _salvando ? null : _sair,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.azulEscuro,
+              minimumSize: const Size(48, 48),
+            ),
+            child: const Text(
+              'Sair',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ),
         const Spacer(),
         const SizedBox(height: 24),
         SambaBotao(

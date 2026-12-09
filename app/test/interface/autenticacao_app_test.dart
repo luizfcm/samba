@@ -216,6 +216,28 @@ void main() {
       });
     }
 
+    testWidgets('sair da nova senha volta ao login e limpa a recuperação', (
+      tester,
+    ) async {
+      final auth = _AuthFalsa();
+      await _abrirApp(tester, auth);
+      auth.abrirLinkDeRecuperacao(_conta);
+      await tester.pumpAndSettle();
+
+      await _tocar(tester, 'Sair');
+
+      expect(auth.logouts, 1);
+      expect(find.byType(LoginView), findsOneWidget);
+      expect(find.byType(NovaSenhaView), findsNothing);
+
+      // Entrar de novo vai para a Home, não para a nova senha.
+      await _preencher(tester, 'E-mail', _conta.email!);
+      await _preencher(tester, 'Senha', 'senha-teste');
+      await _tocar(tester, 'Entrar');
+      expect(find.byType(HomeView), findsOneWidget);
+      expect(find.byType(NovaSenhaView), findsNothing);
+    });
+
     testWidgets('as outras rotas mostram a nova senha até ela ser salva', (
       tester,
     ) async {
