@@ -47,7 +47,7 @@ O que precisa estar publicado no Supabase (tabela, bucket e função) está em [
 
 Os e-mails de confirmação de cadastro e de recuperação de senha trazem links que abrem o app: `samba-auth://confirmacao` e `samba-auth://recuperacao`. As duas URLs precisam estar nas **Redirect URLs** do Supabase (Auth → URL Configuration). O link de recuperação entra na conta e abre a tela de nova senha antes da Home; ele precisa ser aberto no mesmo aparelho em que a recuperação foi pedida, porque o código de verificação fica guardado nele.
 
-Sem um SMTP próprio configurado no Supabase, o serviço de e-mail padrão só entrega para os e-mails da equipe do projeto (os membros da organização no Supabase) e tem limite de poucos e-mails por hora. Para outros endereços, o app mostra "Não foi possível enviar o e-mail para este endereço."; ao passar do limite, "Muitos pedidos. Tente de novo mais tarde.".
+O serviço de e-mail padrão do Supabase tem limite de poucos e-mails por hora, somando cadastros e recuperações. Para uso real, configure um SMTP próprio. Ao passar do limite, o app mostra "Muitos pedidos. Tente de novo mais tarde.".
 
 ## Build de release
 
