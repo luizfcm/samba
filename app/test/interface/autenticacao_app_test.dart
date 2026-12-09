@@ -6,6 +6,7 @@ import 'package:samba_app/funcionalidades/medicao/aplicacao/gerenciador_equipame
 import 'package:samba_app/interface/views/historico_view.dart';
 import 'package:samba_app/interface/views/home_view.dart';
 import 'package:samba_app/interface/views/login_view.dart';
+import 'package:samba_app/interface/views/nova_senha_view.dart';
 import 'package:samba_app/main.dart';
 import 'package:samba_app/nucleo/autenticacao/servico_autenticacao.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -154,6 +155,84 @@ void main() {
     auth.erroLogin = null;
     await _tocar(tester, 'Entrar');
     expect(find.byType(HomeView), findsOneWidget);
+  });
+
+  group('link de recuperação', () {
+    const outraConta = User(
+      id: 'conta-outra',
+      appMetadata: {},
+      userMetadata: {'nome': 'Bia'},
+      aud: 'authenticated',
+      email: 'bia@example.test',
+      createdAt: '2026-01-01',
+    );
+
+    Future<void> salvarNovaSenha(WidgetTester tester) async {
+      await _preencher(tester, 'Nova senha', 'senha-nova');
+      await _preencher(tester, 'Confirmar nova senha', 'senha-nova');
+      await _tocar(tester, 'Salvar senha');
+      await _tocar(tester, 'Continuar');
+    }
+
+    testWidgets('abre a nova senha antes da Home a partir do login', (
+      tester,
+    ) async {
+      final auth = _AuthFalsa();
+      await _abrirApp(tester, auth);
+      expect(find.byType(LoginView), findsOneWidget);
+
+      auth.abrirLinkDeRecuperacao(_conta);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NovaSenhaView), findsOneWidget);
+      expect(find.byType(HomeView), findsNothing);
+
+      await salvarNovaSenha(tester);
+
+      expect(auth.senhasRedefinidas, ['senha-nova']);
+      expect(find.byType(NovaSenhaView), findsNothing);
+      expect(find.byType(HomeView), findsOneWidget);
+    });
+
+    for (final conta in [_conta, outraConta]) {
+      testWidgets('com o app aberto, troca as rotas para a nova senha '
+          '(${conta.id})', (tester) async {
+        final auth = _AuthFalsa()..usuarioAtual = _conta;
+        await _abrirApp(tester, auth);
+        await tester.tap(find.byTooltip('Perfil'));
+        await tester.pumpAndSettle();
+
+        auth.abrirLinkDeRecuperacao(conta);
+        await tester.pumpAndSettle();
+
+        final novaSenha = find.byType(NovaSenhaView);
+        expect(novaSenha, findsOneWidget);
+        expect(Navigator.of(tester.element(novaSenha)).canPop(), isFalse);
+
+        await salvarNovaSenha(tester);
+
+        expect(find.byType(HomeView), findsOneWidget);
+        expect(auth.usuarioAtual!.id, conta.id);
+      });
+    }
+
+    testWidgets('as outras rotas mostram a nova senha até ela ser salva', (
+      tester,
+    ) async {
+      final auth = _AuthFalsa();
+      await _abrirApp(tester, auth);
+      auth.abrirLinkDeRecuperacao(_conta);
+      await tester.pumpAndSettle();
+
+      final navigator = Navigator.of(
+        tester.element(find.byType(NovaSenhaView)),
+      );
+      unawaited(navigator.pushNamed('/historico'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HistoricoView), findsNothing);
+      expect(find.byType(NovaSenhaView), findsOneWidget);
+    });
   });
 
   for (final confirmarEmail in [true, false]) {
