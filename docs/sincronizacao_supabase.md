@@ -14,7 +14,7 @@ O mesmo `ServicoSincronizacao.sincronizar()` pode ser chamado futuramente após 
 
 ## Implantação no Supabase, somente após autorização
 
-1. No painel do projeto de teste, localize **Project Settings → API Keys** e guarde a URL raiz e a chave publicável para a execução do Flutter. Confirme que o provedor Email continua habilitado. Se a confirmação de cadastro estiver exigida, mantenha `samba-auth://confirmacao` nas **Redirect URLs** de Auth.
+1. No painel do projeto de teste, localize **Project Settings → API Keys** e guarde a URL raiz e a chave publicável para a execução do Flutter. Confirme que o provedor Email continua habilitado. Mantenha `samba-auth://confirmacao` (confirmação de cadastro) e `samba-auth://recuperacao` (recuperação de senha) nas **Redirect URLs** de Auth.
 2. Instale a [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). Na raiz do repositório, inicialize a configuração local se `supabase/config.toml` ainda não existir. Autentique e vincule o projeto de teste pelo seu **Project Ref**.
 
    ```powershell
