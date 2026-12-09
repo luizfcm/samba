@@ -54,4 +54,24 @@ class AutenticacaoFalsa implements ServicoAutenticacao {
     if (erroAoAtualizar case final erro?) throw erro;
     usuarioAtual = conta(metadados: {...?usuarioAtual?.userMetadata, ...dados});
   }
+
+  Object? erroAoEnviarRecuperacao;
+  Completer<void>? envioPendente;
+  final recuperacoesEnviadas = <String>[];
+
+  @override
+  Future<void> enviarRecuperacaoSenha(String email) async {
+    recuperacoesEnviadas.add(email);
+    await envioPendente?.future;
+    if (erroAoEnviarRecuperacao case final erro?) throw erro;
+  }
+
+  Object? erroAoRedefinir;
+  final senhasRedefinidas = <String>[];
+
+  @override
+  Future<void> redefinirSenha(String novaSenha) async {
+    senhasRedefinidas.add(novaSenha);
+    if (erroAoRedefinir case final erro?) throw erro;
+  }
 }

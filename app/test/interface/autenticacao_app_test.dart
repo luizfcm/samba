@@ -70,6 +70,23 @@ class _AuthFalsa implements ServicoAutenticacao {
     required double alturaCm,
     required double pesoKg,
   }) async {}
+
+  @override
+  Future<void> enviarRecuperacaoSenha(String email) async {}
+
+  final senhasRedefinidas = <String>[];
+
+  @override
+  Future<void> redefinirSenha(String novaSenha) async {
+    senhasRedefinidas.add(novaSenha);
+    eventos.add(const AuthState(AuthChangeEvent.userUpdated, null));
+  }
+
+  /// Como o link do e-mail: a sessão da conta recuperada e o evento.
+  void abrirLinkDeRecuperacao(User conta) {
+    usuarioAtual = conta;
+    eventos.add(const AuthState(AuthChangeEvent.passwordRecovery, null));
+  }
 }
 
 Future<void> _abrirApp(WidgetTester tester, _AuthFalsa auth) async {
