@@ -4,7 +4,7 @@ Aplicativo Flutter do SAMBA para Android, identificado pelo pacote Dart `samba_a
 
 ## O que o app faz
 
-- **Conta:** o uso exige login. O cadastro pede nome, e-mail, senha, peso e altura, que ficam na conta do Supabase e aparecem no perfil. Nome, peso e altura podem ser editados no perfil, e a alteração é salva na conta.
+- **Conta:** o uso exige login. O cadastro pede nome, e-mail, senha, peso e altura, que ficam na conta do Supabase e aparecem no perfil. Nome, peso e altura podem ser editados no perfil, e a alteração é salva na conta. Em "Esqueci a senha", o app envia um link de recuperação por e-mail.
 - **Conexão com a plataforma:** busca o equipamento pelo Bluetooth, conecta, tara e mostra o estado e a carga da bateria.
 - **Exercícios:** remada e extensora são processadas como isometria (pico, média dos picos, RFD, força sustentada e variabilidade); o salto vertical, pelo tempo de voo.
 - **Medição:** curva de força ao vivo, com força-alvo opcional.
@@ -42,6 +42,12 @@ flutter run --dart-define-from-file=supabase.json
 ```
 
 O que precisa estar publicado no Supabase (tabela, bucket e função) está em [Sincronização com o Supabase](../docs/sincronizacao_supabase.md).
+
+### Links do e-mail
+
+Os e-mails de confirmação de cadastro e de recuperação de senha trazem links que abrem o app: `samba-auth://confirmacao` e `samba-auth://recuperacao`. As duas URLs precisam estar nas **Redirect URLs** do Supabase (Auth → URL Configuration). O link de recuperação entra na conta e abre a tela de nova senha antes da Home; ele precisa ser aberto no mesmo aparelho em que a recuperação foi pedida, porque o código de verificação fica guardado nele.
+
+O serviço de e-mail padrão do Supabase tem limite de poucos e-mails por hora, somando cadastros e recuperações. Para uso real, configure um SMTP próprio. Ao passar do limite, o app mostra "Muitos pedidos. Tente de novo mais tarde.".
 
 ## Build de release
 
